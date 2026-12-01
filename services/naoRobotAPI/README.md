@@ -44,3 +44,27 @@ again. The service remembers the most recent 1000 retired tokens in memory;
 `DELETE` is safe to repeat even if the lease has expired.
 
 Pose and speech commands need a reachable robot at `NAO_IP:NAO_PORT`. `setPoseMediapipe` currently forwards the raw request body to its handler;
+
+## Joint temperatures
+
+`GET /temperature` only reads values from `ALMemory`; it never moves the robot and does not wait for robot commands in progress. Every value is `null` when the robot does not provide it (Choregraphe's virtual robot reports only `status`). When NAOqi is unreachable, it returns `503`.
+
+```json
+{
+  "timestamp": "2026-11-25T14:02:11.123Z",
+  "joints": {
+    "HeadYaw": {"temperature_c": 34.0, "status": 0.0, "position_rad": 0.01, "current_a": 0.02},
+    "RShoulderPitch": {"temperature_c": 61.0, "status": 1.0, "position_rad": 1.4, "current_a": 0.3}
+  }
+}
+```
+
+| Field | Source |
+| --- | --- |
+| joint names | `ALMotion.getBodyNames("Body")`, including `LHand` and `RHand` |
+| `temperature_c` | `Device/SubDeviceList/<Joint>/Temperature/Sensor/Value` |
+| `status` | `Device/SubDeviceList/<Joint>/Temperature/Sensor/Status`; greater than 0 means NAO reports the joint as hot |
+| `position_rad` | `Device/SubDeviceList/<Joint>/Position/Sensor/Value` |
+| `current_a` | `Device/SubDeviceList/<Joint>/ElectricCurrent/Sensor/Value` |
+
+The web server (nginx in Docker and Kubernetes, and the Vite dev proxy) forwards `/temperature` and `/temperature/*` to this service. The log endpoints, their request body, the CSV and summary files are described in [docs/joint-temperature-logging.md](../../docs/joint-temperature-logging.md).
