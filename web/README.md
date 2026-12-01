@@ -26,7 +26,6 @@ npm test
 ```
 
 The browser tests start their own Vite server and stub the backend.
-See the [choreography editor guide](../docs/choreography-editor.md).
 
 ## Environment
 
