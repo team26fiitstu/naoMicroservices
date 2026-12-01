@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getChoreography, newState, saveChoreography, type Choreography } from "@/lib/choreography";
+import { getChoreography, newState, saveChoreography, type BendPoint, type Choreography } from "@/lib/choreography";
 import { exerciseDisplayName } from "@/lib/exerciseName";
 import { listExercises, type ExerciseRef, type ExerciseSummary } from "@/lib/exercises";
 import { failureText } from "@/lib/errors";
@@ -23,9 +23,12 @@ export function useChoreography(id: string) {
   };
 
   const load = useCallback(async () => {
+    const previous = latest.current;
     setLoading(true);
     try {
       const [loaded, list] = await Promise.all([getChoreography(id), listExercises()]);
+      // A recovery read must not replace a graph edited while it was in flight.
+      if (latest.current !== previous) return;
       latest.current = loaded;
       setGraph(loaded);
       setExercises(list);
@@ -44,6 +47,7 @@ export function useChoreography(id: string) {
   const update = async (change: (graph: Choreography) => Choreography) => {
     if (!latest.current) return false;
     const next = change(latest.current);
+    if (next === latest.current) return false;
     show(next);
     const save = queue.current.then(() => saveChoreography(next));
     queue.current = save.catch(() => {});
@@ -95,19 +99,46 @@ export function useChoreography(id: string) {
     return addState(exercise);
   };
 
-  // NOTE: temporary, for convenience and testing, transitions are SCRUM-96
-  const renameTransition = (transitionId: string, label: string) =>
-    update((g) => ({ ...g, transitions: g.transitions.map((t) => (t.id === transitionId ? { ...t, label } : t)) }));
+  const addTransition = (from: string, to: string, name: string) => {
+    const label = name.trim();
+    return update((g) => {
+      if (!label || !g.states.some((s) => s.id === from) || !g.states.some((s) => s.id === to)) return g;
+      const ids = new Set(g.transitions.map((t) => t.id));
+      let number = 1;
+      while (ids.has(`t${number}`)) number++;
+      const id = `t${number}`;
+      return { ...g, transitions: [...g.transitions, { id, from, to, label }] };
+    });
+  };
+
+  const renameTransition = (transitionId: string, name: string) => {
+    const label = name.trim();
+    return update((g) => label && g.transitions.some((t) => t.id === transitionId) ? {
+      ...g,
+      transitions: g.transitions.map((t) => t.id === transitionId ? { ...t, label } : t),
+    } : g);
+  };
+
+  const setTransitionBends = (transitionId: string, bends: BendPoint[]) =>
+    update((g) => g.transitions.some((transition) => transition.id === transitionId) ? {
+      ...g,
+      transitions: g.transitions.map((transition) => transition.id === transitionId
+        ? { ...transition, bend_points: bends }
+        : transition),
+    } : g);
+
+  const removeTransition = (transitionId: string) =>
+    update((g) => ({ ...g, transitions: g.transitions.filter((t) => t.id !== transitionId) }));
 
   // initial state stays, graph needs it
   const removeState = (stateId: string) =>
-    update((g) => stateId === g.initial_state ? g : {
+    update((g) => stateId === g.initial_state || !g.states.some((s) => s.id === stateId) ? g : {
       ...g,
       states: g.states.filter((s) => s.id !== stateId),
       transitions: g.transitions.filter((t) => t.from !== stateId && t.to !== stateId),
     });
 
-  const setInitialState = (stateId: string) => update((g) => ({ ...g, initial_state: stateId }));
+  const setInitialState = (stateId: string) => update((g) => g.states.some((s) => s.id === stateId) ? { ...g, initial_state: stateId } : g);
 
-  return { graph, exercises, loading, failed, reload: load, status, showStatus, rename, renameState, renameTransition, moveState, addState, addNewExercise, removeState, setInitialState, changeExercise, duplicateState };
+  return { graph, exercises, loading, failed, reload: load, status, showStatus, rename, renameState, addTransition, renameTransition, setTransitionBends, removeTransition, moveState, addState, addNewExercise, removeState, setInitialState, changeExercise, duplicateState };
 }

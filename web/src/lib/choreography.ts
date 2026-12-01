@@ -2,7 +2,8 @@ import { api } from "@/lib/api";
 
 // state is exercise placed in graph, same exercise allowed in several states, x and y only for editor
 export type ChoreographyState = { id: string; exercise_id: string; label: string; x: number; y: number };
-type Transition = { id: string; from: string; to: string; label: string };
+export type BendPoint = { x: number; y: number };
+type Transition = { id: string; from: string; to: string; label: string; bend_points?: BendPoint[] };
 
 export type Choreography = {
   id: string;
@@ -62,8 +63,19 @@ export const createChoreography = (graph: GraphFields) =>
   api<Choreography>("/choreography/create", { method: "POST", json: graph });
 
 // whole graph replaced, server keeps id and timestamps
-export const saveChoreography = ({ id, name, initial_state, states, transitions }: Choreography) =>
-  api<Choreography>(`/choreography/${id}`, { method: "PUT", json: { name, initial_state, states, transitions } });
+export async function saveChoreography({ id, name, initial_state, states, transitions }: Choreography) {
+  const saved = await api<Choreography>(`/choreography/${id}`, { method: "PUT", json: { name, initial_state, states, transitions } });
+  const returned = new Map(saved?.transitions?.map((transition) => [transition.id, transition.bend_points]));
+  for (const { id, bend_points } of transitions) {
+    if (!bend_points) continue;
+    const points = returned.get(id) ?? [];
+    if (points.length !== bend_points.length ||
+        bend_points.some((point, index) => point.x !== points[index]?.x || point.y !== points[index]?.y)) {
+      throw new Error("Server neuložil body ohybu. Aktualizujte službu konfigurácie cvičení.");
+    }
+  }
+  return saved;
+}
 
 // list has no graph, so it is loaded first
 export async function renameChoreography(id: string, name: string) {

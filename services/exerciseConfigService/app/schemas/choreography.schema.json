@@ -110,7 +110,21 @@
         },
         "label": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "bend_points": {
+          "type": "array",
+          "description": "Optional editor coordinates in source-to-target order.",
+          "items": {
+            "type": "object",
+            "required": ["x", "y"],
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

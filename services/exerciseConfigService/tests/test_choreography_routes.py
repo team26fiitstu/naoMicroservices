@@ -102,6 +102,30 @@ class ChoreographyRoutes(OfflineCase):
         # the exercises themselves stay untouched
         self.assertEqual(len(self.client.get("/exercise/list").json), 2)
 
+    def test_update_persists_ordered_bend_points_and_rejects_invalid_coordinates(self):
+        exercise_a = self.create_exercise("Pohyb 1")
+        exercise_b = self.create_exercise("Pohyb 2")
+        doc = self.make_doc(exercise_a, exercise_b)
+        created = self.client.post("/choreography/create", json=doc).json
+        url = f"/choreography/{created['id']}"
+        self.assertNotIn("bend_points", created["transitions"][0])
+
+        points = [{"x": 180.5, "y": -28}, {"x": 220, "y": 45}]
+        doc["transitions"][0]["bend_points"] = points
+        response = self.client.put(url, json=doc)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get(url).json["transitions"][0]["bend_points"], points)
+
+        for invalid in (None, {}, [{"x": 1}], [dict(points[0], ignored=True)], [{"x": True, "y": 12}], [{"x": 10**400, "y": 12}]):
+            with self.subTest(invalid=invalid):
+                doc["transitions"][0]["bend_points"] = invalid
+                self.assertEqual(self.client.put(url, json=doc).status_code, 400)
+                self.assertEqual(self.client.get(url).json["transitions"][0]["bend_points"], points)
+
+        doc["transitions"][0]["bend_points"] = []
+        self.assertEqual(self.client.put(url, json=doc).status_code, 200)
+        self.assertEqual(self.client.get(url).json["transitions"][0]["bend_points"], [])
+
     def test_validation_rejects_invalid_graphs_and_does_not_persist_anything(self):
         exercise_a = self.create_exercise("Pohyb 1")
         exercise_b = self.create_exercise("Pohyb 2")

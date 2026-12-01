@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Dialog } from "radix-ui";
 import { useNavigate, useParams } from "react-router-dom";
 import { Loader2, MousePointerClick, Move, Play, Plus, Square, Workflow } from "lucide-react";
 import { Page } from "@/components/layout/page";
@@ -8,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirmDialog";
 import { EmptyState } from "@/components/ui/emptyState";
 import { LoadingState } from "@/components/ui/loadingState";
+import { Input } from "@/components/ui/input";
 import { NameInput } from "@/components/ui/nameInput";
 import { StatusAlert } from "@/components/ui/statusAlert";
 import { AddStatePanel } from "@/components/choreography/addStatePanel";
@@ -16,7 +18,7 @@ import { GraphInspector } from "@/components/choreography/graphInspector";
 import { RunPanel } from "@/components/choreography/runPanel";
 import { useChoreography } from "@/hooks/useChoreography";
 import { useChoreographyRun } from "@/hooks/useChoreographyRun";
-import type { ChoreographyState, GraphSelection } from "@/lib/choreography";
+import { stateLabel, type ChoreographyState, type GraphSelection } from "@/lib/choreography";
 import { failureText } from "@/lib/errors";
 
 // keyed by id, so selection and panels start fresh for each choreography
@@ -34,6 +36,8 @@ function ChoreographyView({ id }: { id: string }) {
   const [selection, setSelection] = useState<GraphSelection>(null);
   const [adding, setAdding] = useState(false);
   const [addingBusy, setAddingBusy] = useState(false);
+  const [connection, setConnection] = useState<{ from: string; to: string } | null>(null);
+  const [transitionLabel, setTransitionLabel] = useState("");
   const [toRemove, setToRemove] = useState<ChoreographyState | null>(null);
 
   const exerciseById = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises]);
@@ -62,7 +66,7 @@ function ChoreographyView({ id }: { id: string }) {
           </Button>
           <Button
             size="sm"
-            onClick={() => { setAdding(false); setSelection(null); control.start(); }}
+            onClick={() => { setAdding(false); setSelection(null); setConnection(null); setToRemove(null); control.start(); }}
             disabled={control.sending || addingBusy}
           >
             {control.sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
@@ -73,7 +77,9 @@ function ChoreographyView({ id }: { id: string }) {
     >
       <StatusAlert status={choreography.status} />
 
-      {graph && <NameInput name={graph.name} label="Názov choreografie" onRename={choreography.rename} className="w-64" />}
+      {graph && (run ? <p className="text-sm font-medium">{graph.name}</p> : (
+        <NameInput name={graph.name} label="Názov choreografie" onRename={choreography.rename} className="w-64" />
+      ))}
 
       {adding && graph && !run && (
         <AddStatePanel
@@ -106,7 +112,7 @@ function ChoreographyView({ id }: { id: string }) {
             <Badge variant="secondary" className="tabular-nums">{graph.states.length}</Badge>
             <p className="ml-2 flex items-center gap-1 text-xs text-muted-foreground">
               {run ? <MousePointerClick className="h-3.5 w-3.5" /> : <Move className="h-3.5 w-3.5" />}
-              {run ? "Zelený prechod pošle signál, klik na stav ho nastaví bez vykonania" : "Stavy presúvate ťahaním"}
+              {run ? "Zelený prechod pošle signál, klik na stav ho nastaví bez vykonania" : "Stavy presúvajte ťahaním. Prechod vytvorte potiahnutím z pravého bodu na ľavý."}
             </p>
           </div>
           <div className="grid grid-cols-1 gap-(--layout-gap) fill-screen:flex-1 lg:grid-cols-[1fr_280px]">
@@ -116,7 +122,12 @@ function ChoreographyView({ id }: { id: string }) {
                 exercises={exerciseById}
                 selection={selection}
                 onSelect={setSelection}
+                onConnect={(from, to) => {
+                  setTransitionLabel("");
+                  setConnection({ from, to });
+                }}
                 onMove={choreography.moveState}
+                onBendsChange={choreography.setTransitionBends}
                 onOpen={openExercise}
                 run={run}
                 onSignal={control.signal}
@@ -132,6 +143,10 @@ function ChoreographyView({ id }: { id: string }) {
                 exercises={exerciseById}
                 onRename={choreography.renameState}
                 onRenameTransition={choreography.renameTransition}
+                onRemoveTransition={(transitionId) => {
+                  choreography.removeTransition(transitionId);
+                  setSelection(null);
+                }}
                 onOpen={openExercise}
                 onSetInitial={choreography.setInitialState}
                 onChangeExercise={choreography.changeExercise}
@@ -143,14 +158,46 @@ function ChoreographyView({ id }: { id: string }) {
         </div>
       )}
 
+      {graph && connection && !run && (
+        <Dialog.Root open onOpenChange={(open) => { if (!open) setConnection(null); }}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
+            <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 space-y-2 rounded-base border bg-card p-6 text-card-foreground shadow-lg">
+              <Dialog.Title className="text-base font-semibold">Pridať prechod</Dialog.Title>
+              <Dialog.Description className="text-sm text-muted-foreground">
+                {stateLabel(graph, connection.from)} → {stateLabel(graph, connection.to)}
+              </Dialog.Description>
+              <form
+                className="space-y-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!transitionLabel.trim()) return;
+                  choreography.addTransition(connection.from, connection.to, transitionLabel);
+                  setConnection(null);
+                }}
+              >
+                <div className="space-y-1">
+                  <label htmlFor="new-transition-label" className="text-sm">Názov prechodu</label>
+                  <Input id="new-transition-label" value={transitionLabel} onChange={(event) => setTransitionLabel(event.target.value)} required />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Dialog.Close asChild><Button type="button" variant="outline" size="sm">Zrušiť</Button></Dialog.Close>
+                  <Button type="submit" size="sm" disabled={!transitionLabel.trim()}>Pridať</Button>
+                </div>
+              </form>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
+
       <ConfirmDialog
-        open={toRemove !== null}
+        open={toRemove !== null && !run}
         onOpenChange={(open) => { if (!open) setToRemove(null); }}
         title="Odstrániť stav z choreografie?"
         description={`Stav „${toRemove?.label}“ a jeho prechody sa odstránia z choreografie. Cvičenie zostane.`}
         confirmLabel="Odstrániť"
         onConfirm={() => {
-          if (!toRemove) return;
+          if (!toRemove || run) return;
           choreography.removeState(toRemove.id);
           setSelection(null);
         }}

@@ -154,7 +154,10 @@ def _is_finite_number(value) -> bool:
     """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False
-    return math.isfinite(value)
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _schema_errors(doc, validator=CHOREOGRAPHY_VALIDATOR) -> list:
@@ -218,6 +221,10 @@ def validate_choreography(doc) -> list:
         if transition["to"] not in state_ids:
             errors.append(f"transition '{transition_id}' to must reference a state ID in this graph")
 
+        for point_index, point in enumerate(transition.get("bend_points", [])):
+            if not all(_is_finite_number(point[axis]) for axis in ("x", "y")):
+                errors.append(f"transition '{transition_id}' bend_points[{point_index}] must have finite x and y coordinates")
+
     return errors
 
 
@@ -237,13 +244,11 @@ def _sanitize_state(state) -> dict:
 
 
 def _sanitize_transition(transition) -> dict:
-    """Keep only id, from, to, label from a single transition entry."""
-    return {
-        "id": transition["id"],
-        "from": transition["from"],
-        "to": transition["to"],
-        "label": transition["label"],
-    }
+    """Keep the transition fields and optional graph bend coordinates."""
+    sanitized = {key: transition[key] for key in ("id", "from", "to", "label")}
+    if "bend_points" in transition:
+        sanitized["bend_points"] = transition["bend_points"]
+    return sanitized
 
 
 def _sanitize_doc(doc: dict) -> dict:

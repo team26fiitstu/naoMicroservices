@@ -17,6 +17,7 @@ type Props = {
   exercises: Map<string, ExerciseSummary>;
   onRename: (stateId: string, label: string) => Promise<boolean>;
   onRenameTransition: (transitionId: string, label: string) => Promise<boolean>;
+  onRemoveTransition: (transitionId: string) => void;
   onOpen: (stateId: string) => void;
   onSetInitial: (stateId: string) => void;
   // label, position and transitions stay
@@ -26,7 +27,7 @@ type Props = {
 };
 
 // side panel with everything about selected state or transition, graph shows only labels
-export function GraphInspector({ graph, selection, exercises, onRename, onRenameTransition, onOpen, onSetInitial, onChangeExercise, onDuplicate, onRemove }: Props) {
+export function GraphInspector({ graph, selection, exercises, onRename, onRenameTransition, onRemoveTransition, onOpen, onSetInitial, onChangeExercise, onDuplicate, onRemove }: Props) {
   // id of state with open exercise picker, other selected state closes it
   const [changing, setChanging] = useState<string | null>(null);
   const state = selection?.kind === "state" ? graph.states.find((s) => s.id === selection.id) : undefined;
@@ -89,12 +90,13 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
             variant="ghost"
             onClick={() => onRemove(state.id)}
             disabled={initial}
-            title={initial ? "Počiatočný stav nemožno odstrániť" : undefined}
+            aria-describedby={initial ? "initial-state-removal" : undefined}
             className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           >
             <Trash2 className="h-3.5 w-3.5" />
             Odstrániť z choreografie
           </Button>
+          {initial && <p id="initial-state-removal" className="text-xs text-muted-foreground">Pred odstránením nastavte iný stav ako počiatočný.</p>}
         </div>
       </Card>
     );
@@ -109,6 +111,13 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
           <ArrowRight className="h-3.5 w-3.5" />
           {stateLabel(graph, transition.to)}
         </p>
+        <p className="text-xs text-muted-foreground">
+          Potiahnutím čiary pridáte bod ohybu. Bod odstránite dvojklikom.
+        </p>
+        <Button size="sm" variant="ghost" onClick={() => onRemoveTransition(transition.id)} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
+          <Trash2 className="h-3.5 w-3.5" />
+          Odstrániť prechod
+        </Button>
       </Card>
     );
   }
