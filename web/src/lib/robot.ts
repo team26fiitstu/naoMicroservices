@@ -31,6 +31,23 @@ export type TemperatureLogEntry = {
   stop_reason?: "requested" | "max_duration" | "error" | null;
 };
 
+// naoRobotAPI GET /robot/status, values null when the robot does not report them
+export type RobotStatus = {
+  connected: boolean;
+  // address naoRobotAPI connects to (NAO_IP, NAO_PORT)
+  address: { ip: string; port: number };
+  error: string | null;
+  name: string | null;
+  naoqi_version: string | null;
+  battery: { charge_percent: number | null; charging: boolean | null };
+  volume_percent: number | null;
+};
+
+export const getRobotStatus = () => api<RobotStatus>("/robot/status");
+
+// robot lab safety handbook: no movement below this charge
+export const MIN_BATTERY_PERCENT = 30;
+
 export const getTemperatures = () => api<TemperatureSnapshot>("/temperature");
 
 export const getActiveLog = () =>

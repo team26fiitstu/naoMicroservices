@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bot, Flame, Thermometer, Wifi, Workflow } from "lucide-react";
+import { Battery, Bot, Flame, Thermometer, Wifi, Workflow } from "lucide-react";
 import { Page } from "@/components/layout/page";
 import { BodyMap } from "@/components/robot/bodyMap";
 import { JointTable } from "@/components/robot/jointTable";
@@ -11,8 +11,9 @@ import { EmptyState } from "@/components/ui/emptyState";
 import { LoadingState } from "@/components/ui/loadingState";
 import { useCurrentRun } from "@/hooks/useCurrentRun";
 import { POLL_MS, useRobotTemperatures, type Connection } from "@/hooks/useRobotTemperatures";
+import { useRobotStatus } from "@/hooks/useRobotStatus";
 import { stateLabel } from "@/lib/choreography";
-import { formatNumber, HOT_C, LEVELS, sortJoints, WARM_C } from "@/lib/robot";
+import { formatNumber, HOT_C, LEVELS, MIN_BATTERY_PERCENT, sortJoints, WARM_C, type RobotStatus } from "@/lib/robot";
 import { cn } from "@/lib/utils";
 
 const LOADING: CardState = { value: "–", hint: "Načítava sa…" };
@@ -49,9 +50,32 @@ const LEGEND = [
 
 const formatTime = (iso: string) => new Date(iso).toLocaleTimeString("sk-SK");
 
+// cards from the last status of a connected robot, robotCard greys them while it is not connected
+function batteryCard(status: RobotStatus | null): CardState | null {
+  if (!status) return null;
+  const { charge_percent: charge, charging } = status.battery;
+  if (charge === null) return { value: "–", hint: "Robot nehlási stav batérie" };
+  const low = charge < MIN_BATTERY_PERCENT;
+  return {
+    value: `${charge} %`,
+    hint: low ? `Pod ${MIN_BATTERY_PERCENT} %, nabite robota` : charging === null ? "Bez údajov o nabíjaní" : charging ? "Nabíja sa" : "Nenabíja sa",
+    dot: low ? "bg-destructive" : "bg-success",
+  };
+}
+
+function robotInfoCard(status: RobotStatus | null): CardState | null {
+  if (!status) return null;
+  const details = [
+    status.naoqi_version && `NAOqi ${status.naoqi_version}`,
+    status.volume_percent != null && `hlasitosť ${status.volume_percent} %`,
+  ].filter(Boolean);
+  return { value: status.name ?? "–", hint: details.join(" · ") || "Bez údajov" };
+}
+
 export default function RobotPage() {
   const { connection, snapshot } = useRobotTemperatures();
   const { run, graph } = useCurrentRun();
+  const robotStatus = useRobotStatus();
   // one joint picked in the table or all joints of a place picked on the drawing
   const [selected, setSelected] = useState<string[]>([]);
 
@@ -69,9 +93,12 @@ export default function RobotPage() {
     return () => { document.title = previous; };
   }, [hotCount]);
 
+  const address = robotStatus.latest && `${robotStatus.latest.address.ip}:${robotStatus.latest.address.port}`;
   const connectionCard: CardState = stale && snapshot && connection !== "loading"
     ? { ...CONNECTION[connection], hint: `Posledné údaje z ${formatTime(snapshot.timestamp)}` }
-    : CONNECTION[connection];
+    : connection === "connected" && address ? { ...CONNECTION.connected, hint: address } : CONNECTION[connection];
+  const robotInfo = robotCard(connection, robotInfoCard(robotStatus.lastConnected));
+  const battery = robotCard(connection, batteryCard(robotStatus.lastConnected));
   const hottestCard = robotCard(connection, hottest
     ? { value: formatNumber(hottest.temperature_c, 1, "°C"), hint: hottest.name, dot: LEVELS[hottest.level].bg }
     : joints.length ? { value: "–", hint: "Robot nehlási teplotu", details: "Napríklad virtuálny robot v Choregraphe" } : null);
@@ -87,7 +114,7 @@ export default function RobotPage() {
   return (
     <Page
       title="Robot"
-      description={`Stav robota NAO a teplota kĺbov. Údaje sa obnovujú každé ${POLL_MS / 1000} s.`}
+      description={`Stav robota NAO, batéria a teplota kĺbov. Teploty sa obnovujú každé ${POLL_MS / 1000} s.`}
     >
       {hot.length > 0 && (
         <Alert variant="destructive" className="border-destructive/50 bg-destructive/10">
@@ -99,8 +126,10 @@ export default function RobotPage() {
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 gap-(--layout-gap) sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-(--layout-gap) sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard icon={Wifi} label="Pripojenie" {...connectionCard} />
+        <StatCard icon={Bot} label="Robot" {...robotInfo} />
+        <StatCard icon={Battery} label="Batéria" {...battery} />
         <StatCard icon={Thermometer} label="Najteplejší kĺb" {...hottestCard} />
         <StatCard icon={Workflow} label="Práve beží" {...runCard} />
       </div>
