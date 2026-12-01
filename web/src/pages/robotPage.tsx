@@ -3,7 +3,7 @@ import { Bot, Flame, Thermometer, Wifi, Workflow } from "lucide-react";
 import { Page } from "@/components/layout/page";
 import { BodyMap } from "@/components/robot/bodyMap";
 import { JointTable } from "@/components/robot/jointTable";
-import { StatCard } from "@/components/robot/statCard";
+import { StatCard, type CardState } from "@/components/robot/statCard";
 import { TemperatureLogPanel } from "@/components/robot/temperatureLogPanel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
@@ -15,12 +15,30 @@ import { stateLabel } from "@/lib/choreography";
 import { formatNumber, HOT_C, LEVELS, sortJoints, WARM_C } from "@/lib/robot";
 import { cn } from "@/lib/utils";
 
-const CONNECTION: Record<Connection, { value: string; hint: string; dot: string }> = {
-  loading: { value: "Zisťuje sa…", hint: "", dot: "bg-muted-foreground" },
+const LOADING: CardState = { value: "–", hint: "Načítava sa…" };
+const NOT_CONNECTED = "Robot nie je pripojený";
+
+const CONNECTION: Record<Connection, CardState> = {
+  loading: LOADING,
   connected: { value: "Pripojený", hint: "Robot odpovedá", dot: "bg-success" },
-  "robot-unavailable": { value: "Nedostupný", hint: "NAOqi neodpovedá, skontrolujte NAO_IP a NAO_PORT", dot: "bg-destructive" },
-  "service-unavailable": { value: "Nedostupný", hint: "Služba naoRobotAPI neodpovedá", dot: "bg-destructive" },
+  "robot-unavailable": {
+    value: "Nedostupný", hint: NOT_CONNECTED, dot: "bg-destructive",
+    details: "NAOqi neodpovedá, skontrolujte NAO_IP a NAO_PORT",
+  },
+  "service-unavailable": {
+    value: "Nedostupný", hint: NOT_CONNECTED, dot: "bg-destructive",
+    details: "Služba naoRobotAPI neodpovedá",
+  },
 };
+
+// card with robot data: while the robot is not connected, the last known value in grey or "–" without one
+function robotCard(connection: Connection, card: CardState | null): CardState {
+  if (connection === "loading") return LOADING;
+  if (connection === "connected") return card ?? { value: "–", hint: "Bez údajov" };
+  return card
+    ? { ...card, hint: "Posledná známa hodnota", muted: true, details: card.details ?? card.hint }
+    : { value: "–", hint: NOT_CONNECTED };
+}
 
 const LEGEND = [
   { level: LEVELS.normal, text: `pod ${WARM_C} °C` },
@@ -51,14 +69,19 @@ export default function RobotPage() {
     return () => { document.title = previous; };
   }, [hotCount]);
 
-  const status = CONNECTION[connection];
-  const runCard = run === undefined
-    ? { value: "–", hint: "Stav choreografie nie je známy" }
+  const connectionCard: CardState = stale && snapshot && connection !== "loading"
+    ? { ...CONNECTION[connection], hint: `Posledné údaje z ${formatTime(snapshot.timestamp)}` }
+    : CONNECTION[connection];
+  const hottestCard = robotCard(connection, hottest
+    ? { value: formatNumber(hottest.temperature_c, 1, "°C"), hint: hottest.name, dot: LEVELS[hottest.level].bg }
+    : joints.length ? { value: "–", hint: "Robot nehlási teplotu", details: "Napríklad virtuálny robot v Choregraphe" } : null);
+  const runCard: CardState = run === undefined
+    ? { value: "–", hint: "Stav nie je známy", details: "Služba translatorapi neodpovedá" }
     : run === null
       ? { value: "Nič", hint: "Žiadna choreografia nebeží" }
       : {
         value: graph?.name ?? "Choreografia",
-        hint: `Stav ${graph ? stateLabel(graph, run.state_id) : run.state_id}, ${run.status === "waiting" ? "čaká na signál" : "vykonáva sa"}`,
+        hint: `${graph ? stateLabel(graph, run.state_id) : run.state_id}, ${run.status === "waiting" ? "čaká na signál" : "vykonáva sa"}`,
       };
 
   return (
@@ -71,27 +94,15 @@ export default function RobotPage() {
           <Flame className="h-4 w-4" />
           <AlertTitle>Prehriaty kĺb: {hot.map((joint) => joint.name).join(", ")}</AlertTitle>
           <AlertDescription>
-            Zastavte pohyb podľa príručky bezpečnej práce s robotom (L1, potom L2) a nechajte robota vychladnúť.
+            Zastavte pohyb a nechajte robota vychladnúť.
           </AlertDescription>
         </Alert>
       )}
 
       <div className="grid grid-cols-1 gap-(--layout-gap) sm:grid-cols-3">
-        <StatCard
-          icon={Wifi}
-          label="Pripojenie"
-          value={status.value}
-          hint={stale && snapshot ? `Posledné údaje z ${formatTime(snapshot.timestamp)}` : status.hint}
-          dot={status.dot}
-        />
-        <StatCard
-          icon={Thermometer}
-          label="Najteplejší kĺb"
-          value={hottest ? formatNumber(hottest.temperature_c, 1, "°C") : "–"}
-          hint={hottest ? hottest.name : joints.length ? "Robot nehlási teplotu (napr. Choregraphe)" : ""}
-          dot={hottest ? LEVELS[stale ? "unknown" : hottest.level].bg : undefined}
-        />
-        <StatCard icon={Workflow} label="Práve beží" value={runCard.value} hint={runCard.hint} />
+        <StatCard icon={Wifi} label="Pripojenie" {...connectionCard} />
+        <StatCard icon={Thermometer} label="Najteplejší kĺb" {...hottestCard} />
+        <StatCard icon={Workflow} label="Práve beží" {...runCard} />
       </div>
 
       {/* both columns are stretched to the same height, the log panel fills the left one */}
@@ -116,7 +127,7 @@ export default function RobotPage() {
         ) : connection === "loading" ? (
           <LoadingState text="Načítavajú sa údaje z robota…" />
         ) : (
-          <EmptyState icon={Bot} text={`Robot je nedostupný. ${status.hint}.`} />
+          <EmptyState icon={Bot} text={`${NOT_CONNECTED}.`} />
         )}
       </div>
     </Page>
