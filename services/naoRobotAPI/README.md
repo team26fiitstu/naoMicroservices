@@ -23,6 +23,9 @@ The API listens on `http://localhost:5000`. The container uses Python 2.7 and th
 - `POST /voiceLines/applyVoiceLine` — apply speech settings or speak text. Example: `{"voice_lines": {"lang": "English", "extractedText": "Hello"}}`.
 - `POST /control/reservation` — reserve or renew robot control with `{"token":"<run_id>"}`.
 - `DELETE /control/reservation` — release that reservation with the same JSON body.
+- `GET /temperature` — read-only snapshot of all joints; see below.
+- `POST /temperature/log/start`, `POST /temperature/log/stop` — start and stop background temperature logging.
+- `GET /temperature/log/active`, `GET /temperature/log`, `GET /temperature/log/<log_id>`, `GET /temperature/log/<log_id>/summary` — the running log, recorded logs, a log as CSV, and its summary.
 
 Reservation tokens must be non-empty strings of at most 64 characters.
 
