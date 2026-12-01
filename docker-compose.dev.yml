@@ -2,9 +2,6 @@ services:
   web:
     build: ./web
     image: ${REGISTRY:-ghcr.io/team26fiitstu}/web:${TAG:-latest}
-    env_file:
-      - path: ./.env
-        required: false
     ports:
       - "8090:80"
     depends_on:

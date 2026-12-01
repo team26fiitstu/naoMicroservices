@@ -27,6 +27,7 @@ export default defineConfig({
       "/exercise": { target: "http://localhost:7001", changeOrigin: true },
       "/choreography": { target: "http://localhost:7001", changeOrigin: true },
       // voice command API
+      "/llm": { target: "http://localhost:8000", changeOrigin: true, timeout: 120000 },
       "/command": { target: "http://localhost:8000", changeOrigin: true },
       "/pose": { target: "http://localhost:8000", changeOrigin: true },
       // audio to text

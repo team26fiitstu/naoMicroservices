@@ -8,6 +8,11 @@ the corresponding predefined pose on the NAO robot.
 Routes:
   GET  /commands          – list all supported command names and aliases
   POST /command           – execute a command  { "command": "<name>" }
+  GET  /llm/status        – whether LLM features are configured
+  POST /llm/voice-commands       – interpret spoken pose names
+  POST /llm/edit-command         – interpret a spoken frame edit
+  POST /llm/exercise-description – describe exercise joint data
+  POST /llm/calorie-estimate     – estimate calories from exercise joint data
   GET  /                  – health check
 """
 
@@ -24,6 +29,8 @@ import flask_cors
 from pose_registry import resolve, list_commands
 from runtime_config import service_host
 from http_retry import request_with_retries
+from llm_client import complete_json, LlmError
+from llm_prompts import build_messages, validate_result
 
 NAO_SET_POSE_URL = "http://%s:5000/setting_pose/setPose" % service_host("naorobotapi")
 
@@ -40,6 +47,47 @@ flask_cors.CORS(app)
 @app.route("/", methods=["GET"])
 def health():
     return "OK", 200, {"content-type": "text/plain"}
+
+
+@app.route("/llm/status", methods=["GET"])
+def llm_status():
+    # A configured key does not guarantee that the provider can complete a request.
+    return jsonify({"configured": bool(os.environ.get("LLM_API_KEY", "").strip())}), 200, {"Cache-Control": "no-store"}
+
+
+def _llm_response(task):
+    body = request.get_json(silent=True)
+    try:
+        system, user = build_messages(task, body)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    try:
+        result = validate_result(task, complete_json(system, user), body)
+    except LlmError as exc:
+        return jsonify({"error": str(exc)}), exc.status_code
+    except ValueError:
+        return jsonify({"error": "LLM provider returned an invalid response"}), 502
+    return jsonify(result)
+
+
+@app.route("/llm/voice-commands", methods=["POST"])
+def llm_voice_commands():
+    return _llm_response("voice_commands")
+
+
+@app.route("/llm/edit-command", methods=["POST"])
+def llm_edit_command():
+    return _llm_response("edit_command")
+
+
+@app.route("/llm/exercise-description", methods=["POST"])
+def llm_exercise_description():
+    return _llm_response("exercise_description")
+
+
+@app.route("/llm/calorie-estimate", methods=["POST"])
+def llm_calorie_estimate():
+    return _llm_response("calorie_estimate")
 
 
 # ------------------------------------------------------------------ #

@@ -57,19 +57,3 @@ export function poseCenter(frame: Frame): Point | null {
   const ys = points.map((p) => clamp(p.y));
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
 }
-
-// Joint range of motion over all frames, prompt input for LLM
-export function motionSummary(frames: Frame[]) {
-  const ranges: Record<string, { min: number; max: number }> = {};
-  for (const frame of frames) {
-    for (const [joint, value] of Object.entries(frame.angles)) {
-      const range = ranges[joint] ??= { min: value, max: value };
-      range.min = Math.min(range.min, value);
-      range.max = Math.max(range.max, value);
-    }
-  }
-  const joints = Object.entries(ranges)
-    .map(([joint, { min, max }]) => `${joint}: ${(max - min).toFixed(2)} rad`)
-    .join(", ");
-  return `Exercise has ${frames.length} keyframes. Joint range-of-motion: ${joints}.`;
-}

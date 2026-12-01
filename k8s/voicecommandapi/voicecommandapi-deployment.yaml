@@ -21,6 +21,12 @@ spec:
           ports:
             - containerPort: 8000
           env:
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: voicecommandapi-llm
+                  key: LLM_API_KEY
+                  optional: true
             - name: FLASK_ENV
               value: "production"
             - name: COMPOSE_NETWORK

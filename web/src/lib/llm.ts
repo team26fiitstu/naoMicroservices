@@ -1,23 +1,34 @@
-const LLM_API_BASE = import.meta.env.VITE_LLM_API_BASE ?? "https://litellm.blockfinlab.xyz";
-const LLM_API_KEY = import.meta.env.VITE_LLM_API_KEY ?? "";
-const LLM_MODEL = "gpt-5.4-fiit";
-export const LLM_AVAILABLE = !!LLM_API_KEY;
+import { api } from "@/lib/api";
+import type { Frame } from "@/lib/frames";
 
-// Chat completion answering with JSON object, fields not guaranteed
-export async function askLlm<T>(system: string, user: string): Promise<Partial<T>> {
-  const res = await fetch(`${LLM_API_BASE}/v1/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${LLM_API_KEY}` },
-    body: JSON.stringify({
-      model: LLM_MODEL,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-    }),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json();
-  return JSON.parse(data.choices?.[0]?.message?.content ?? "{}");
+let configurationRequest: Promise<boolean> | undefined;
+
+// Cache the initial configuration check for this browser page load.
+export function isLlmConfigured(): Promise<boolean> {
+  return configurationRequest ??= api<{ configured: boolean }>("/llm/status")
+    .then(({ configured }) => configured)
+    .catch(() => false);
+}
+
+// Task requests contain data only; the backend constructs and validates prompts.
+function requestLlm<T>(path: string, input: unknown): Promise<T> {
+  return api<T>(path, { method: "POST", json: input });
+}
+
+export function interpretVoiceCommands(transcript: string): Promise<{ commands: string[] }> {
+  return requestLlm("/llm/voice-commands", { transcript });
+}
+
+export type LlmEditCommand = { pose: string | null; frame: number | null; side: "before" | "after" | null };
+
+export function interpretEditCommand(transcript: string, frameCount: number): Promise<LlmEditCommand> {
+  return requestLlm("/llm/edit-command", { transcript, frame_count: frameCount });
+}
+
+export function generateExerciseDescription(frames: Pick<Frame, "angles">[]): Promise<{ description: string }> {
+  return requestLlm("/llm/exercise-description", { frames: frames.map(({ angles }) => ({ angles })) });
+}
+
+export function estimateExerciseCalories(frames: Pick<Frame, "angles">[]): Promise<{ calories: number }> {
+  return requestLlm("/llm/calorie-estimate", { frames: frames.map(({ angles }) => ({ angles })) });
 }
