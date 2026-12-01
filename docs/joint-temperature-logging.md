@@ -27,9 +27,13 @@ All paths are on `naoRobotAPI` (port 5000).
 
 Only one log can run at a time, because there is one robot. A second start returns `409` with the running log. If NAOqi is unreachable, `/temperature` and `/log/start` return `503`.
 
+## Robot page
+
+The **Robot** page of the web app (`/robot`) shows these values live and starts, stops, downloads and deletes the logs. The web server forwards `/temperature` and `/temperature/*` to `naoRobotAPI` (Docker nginx, Kubernetes ConfigMap, Vite dev proxy). The joint colour thresholds are `WARM_C` and `HOT_C` in `web/src/lib/robot.ts`. How operators use the page during a run is described in the *Robot Lab Safety and Test Record Handbook*.
+
 ## Recording an exercise
 
-Run from Git Bash with the stack started (`make dev-start`) and `NAO_IP`/`NAO_PORT` in `.env` pointing to the robot:
+The Robot page covers this without a terminal. The same with curl, run in a POSIX shell (Git Bash on Windows, a terminal on macOS or Linux) with the stack started (`make dev-start`) and `NAO_IP`/`NAO_PORT` in `.env` pointing to the robot:
 
 ```sh
 curl -X POST http://localhost:5000/temperature/log/start \
@@ -65,7 +69,7 @@ The summary also contains `interval_s`, `max_duration_s`, `duration_s`, `samples
 
 ## Physical robot session
 
-For every recording, write down in the Jira issue: software commit SHA or tag, date, operator, robot state (battery, starting temperature, time since the last exercise), the exercise and its settings, and the result. Keep a person responsible for the robot present and stop the exercise if NAO reports overheating or behaves unexpectedly.
+For every recording, write down in the Jira issue: software commit SHA or tag, date, operator, robot state (battery, starting temperature, time since the last exercise), the exercise and its settings, and the result. Keep a person responsible for the robot present, watch the Robot page during the run, and stop the exercise if a joint turns red or NAO behaves unexpectedly. The stop procedure and the test record template are in the *Robot Lab Safety and Test Record Handbook*.
 
 ## Limitations
 

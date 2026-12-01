@@ -136,4 +136,4 @@ Set `TEMPERATURE_LOG_HOST_DIR` to store joint temperature logs outside the repos
 
 # Joint temperature logging
 
-`naoRobotAPI` can read and log NAO joint temperatures during exercises. Logs are written to `TEMPERATURE_LOG_HOST_DIR` (default `logs/temperature/`). See [docs/joint-temperature-logging.md](docs/joint-temperature-logging.md).
+`naoRobotAPI` can read and log NAO joint temperatures during exercises. Logs are written to `TEMPERATURE_LOG_HOST_DIR` (default `logs/temperature/`). The **Robot** page of the web app shows the temperatures live and starts, stops, downloads and deletes the logs. See [docs/joint-temperature-logging.md](docs/joint-temperature-logging.md).

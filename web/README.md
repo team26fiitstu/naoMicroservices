@@ -30,6 +30,6 @@ npm run build
 - `pages/`: one file per route.
 - `components/ui/`: shared UI components.
 - `components/layout/`: page and navigation.
-- `components/editor/`, `components/exercise/`, `components/voice/`: feature components.
+- `components/editor/`, `components/exercise/`, `components/robot/`, `components/voice/`: feature components.
 - `hooks/`: React hooks.
 - `lib/`: API calls and helpers without UI.
