@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Battery, Bot, Flame, Thermometer, Wifi, Workflow } from "lucide-react";
+import { Battery, Bot, Flame, Volume2, Wifi, Workflow } from "lucide-react";
 import { Page } from "@/components/layout/page";
 import { BodyMap } from "@/components/robot/bodyMap";
 import { JointTable } from "@/components/robot/jointTable";
@@ -13,7 +13,7 @@ import { useCurrentRun } from "@/hooks/useCurrentRun";
 import { POLL_MS, useRobotTemperatures, type Connection } from "@/hooks/useRobotTemperatures";
 import { useRobotStatus } from "@/hooks/useRobotStatus";
 import { stateLabel } from "@/lib/choreography";
-import { formatNumber, HOT_C, LEVELS, MIN_BATTERY_PERCENT, sortJoints, WARM_C, type RobotStatus } from "@/lib/robot";
+import { HOT_C, LEVELS, MIN_BATTERY_PERCENT, sortJoints, WARM_C, type RobotStatus } from "@/lib/robot";
 import { cn } from "@/lib/utils";
 
 const LOADING: CardState = { value: "–", hint: "Načítava sa…" };
@@ -65,11 +65,17 @@ function batteryCard(status: RobotStatus | null): CardState | null {
 
 function robotInfoCard(status: RobotStatus | null): CardState | null {
   if (!status) return null;
-  const details = [
-    status.naoqi_version && `NAOqi ${status.naoqi_version}`,
-    status.volume_percent != null && `hlasitosť ${status.volume_percent} %`,
-  ].filter(Boolean);
-  return { value: status.name ?? "–", hint: details.join(" · ") || "Bez údajov" };
+  return {
+    value: status.name ?? "–",
+    hint: status.naoqi_version ? `NAOqi ${status.naoqi_version}` : "Verzia NAOqi nie je známa",
+  };
+}
+
+function volumeCard(status: RobotStatus | null): CardState | null {
+  if (!status) return null;
+  const volume = status.volume_percent;
+  if (volume === null) return { value: "–", hint: "Robot nehlási hlasitosť" };
+  return { value: `${volume} %`, hint: volume === 0 ? "Zvuk je vypnutý" : "Reproduktory robota" };
 }
 
 export default function RobotPage() {
@@ -82,8 +88,6 @@ export default function RobotPage() {
   const stale = connection !== "connected";
   const joints = snapshot ? sortJoints(snapshot.joints) : [];
   const hot = stale ? [] : joints.filter((joint) => joint.level === "hot");
-  // joints are sorted hottest first; Choregraphe reports no temperature at all
-  const hottest = joints.find((joint) => joint.temperature_c !== null);
 
   // overheating also visible on the browser tab while the page is in another tab
   const hotCount = hot.length;
@@ -94,14 +98,18 @@ export default function RobotPage() {
   }, [hotCount]);
 
   const address = robotStatus.latest && `${robotStatus.latest.address.ip}:${robotStatus.latest.address.port}`;
-  const connectionCard: CardState = stale && snapshot && connection !== "loading"
-    ? { ...CONNECTION[connection], hint: `Posledné údaje z ${formatTime(snapshot.timestamp)}` }
-    : connection === "connected" && address ? { ...CONNECTION.connected, hint: address } : CONNECTION[connection];
+  const connectionBase = CONNECTION[connection];
+  // the address is a technical detail, shown only as a tooltip
+  const connectionCard: CardState = {
+    ...connectionBase,
+    ...(stale && snapshot && connection !== "loading" && { hint: `Posledné údaje z ${formatTime(snapshot.timestamp)}` }),
+    ...(address && connection !== "loading" && {
+      details: connectionBase.details ? `${connectionBase.details} (${address})` : `Adresa robota ${address}`,
+    }),
+  };
   const robotInfo = robotCard(connection, robotInfoCard(robotStatus.lastConnected));
   const battery = robotCard(connection, batteryCard(robotStatus.lastConnected));
-  const hottestCard = robotCard(connection, hottest
-    ? { value: formatNumber(hottest.temperature_c, 1, "°C"), hint: hottest.name, dot: LEVELS[hottest.level].bg }
-    : joints.length ? { value: "–", hint: "Robot nehlási teplotu", details: "Napríklad virtuálny robot v Choregraphe" } : null);
+  const volume = robotCard(connection, volumeCard(robotStatus.lastConnected));
   const runCard: CardState = run === undefined
     ? { value: "–", hint: "Stav nie je známy", details: "Služba translatorapi neodpovedá" }
     : run === null
@@ -130,7 +138,7 @@ export default function RobotPage() {
         <StatCard icon={Wifi} label="Pripojenie" {...connectionCard} />
         <StatCard icon={Bot} label="Robot" {...robotInfo} />
         <StatCard icon={Battery} label="Batéria" {...battery} />
-        <StatCard icon={Thermometer} label="Najteplejší kĺb" {...hottestCard} />
+        <StatCard icon={Volume2} label="Hlasitosť" {...volume} />
         <StatCard icon={Workflow} label="Práve beží" {...runCard} />
       </div>
 
