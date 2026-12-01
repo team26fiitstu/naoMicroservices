@@ -82,7 +82,10 @@ Transition fields:
 
 - `id`: non-empty transition ID.
 - `from` and `to`: state IDs in this graph.
-- `label`: non-empty transition label.
+- `label`: non-blank transition label.
+- `bend_points` (optional): ordered editor coordinates from source to target.
+  Each entry has finite numeric `x` and `y` values. Omit the field or use an empty
+  array to let the editor route the transition automatically.
 - Transitions do not contain conditions or repetition counters.
 
 Validation and version handling:

@@ -20,6 +20,14 @@ npm run build
 
 `build` also runs the TypeScript check.
 
+```sh
+npx playwright install chromium --only-shell
+npm test
+```
+
+The browser tests start their own Vite server and stub the backend.
+See the [choreography editor guide](../docs/choreography-editor.md).
+
 ## Environment
 
 - `VITE_API_BASE`: backend URL, empty means same origin.
