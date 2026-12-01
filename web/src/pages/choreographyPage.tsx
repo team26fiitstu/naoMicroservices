@@ -30,9 +30,11 @@ export default function ChoreographyPage() {
 function ChoreographyView({ id }: { id: string }) {
   const navigate = useNavigate();
   const choreography = useChoreography(id);
-  const { graph, exercises, loading, failed, showStatus } = choreography;
+  const { graph, exercises, loading, failed, recoveryFailed, unsaved, showStatus } = choreography;
   const control = useChoreographyRun(id, showStatus);
   const { run } = control;
+  const starting = !run && control.sending;
+  const editable = !run && !starting;
   const [selection, setSelection] = useState<GraphSelection>(null);
   const [adding, setAdding] = useState(false);
   const [addingBusy, setAddingBusy] = useState(false);
@@ -48,7 +50,7 @@ function ChoreographyView({ id }: { id: string }) {
   };
 
   const requestRemoveState = (stateId: string) => {
-    if (run || stateId === graph?.initial_state) return;
+    if (!editable || stateId === graph?.initial_state) return;
     setToRemove(graph?.states.find((state) => state.id === stateId) ?? null);
   };
 
@@ -70,14 +72,21 @@ function ChoreographyView({ id }: { id: string }) {
         </Button>
       ) : (
         <>
-          <Button size="sm" variant={adding ? "secondary" : "outline"} onClick={() => setAdding((open) => !open)} disabled={addingBusy}>
+          <Button size="sm" variant={adding ? "secondary" : "outline"} onClick={() => setAdding((open) => !open)} disabled={!editable || addingBusy}>
             <Plus className="h-3.5 w-3.5" />
             Pridať stav
           </Button>
           <Button
             size="sm"
-            onClick={() => { setAdding(false); setSelection(null); setConnection(null); setToRemove(null); control.start(); }}
-            disabled={control.sending || addingBusy}
+            onClick={() => {
+              if (!choreography.canStart()) return;
+              setAdding(false);
+              setSelection(null);
+              setConnection(null);
+              setToRemove(null);
+              control.start();
+            }}
+            disabled={!editable || addingBusy || loading || unsaved}
           >
             {control.sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
             Spustiť
@@ -87,11 +96,13 @@ function ChoreographyView({ id }: { id: string }) {
     >
       <StatusAlert status={choreography.status} />
 
-      {graph && (run ? <p className="text-sm font-medium">{graph.name}</p> : (
+      {recoveryFailed && <Button variant="outline" size="sm" onClick={choreography.reload}>Načítať uložený graf</Button>}
+
+      {graph && (!editable ? <p className="text-sm font-medium">{graph.name}</p> : (
         <NameInput name={graph.name} label="Názov choreografie" onRename={choreography.rename} className="w-64" />
       ))}
 
-      {adding && graph && !run && (
+      {adding && graph && editable && (
         <AddStatePanel
           exercises={exercises}
           onAddExisting={choreography.addState}
@@ -131,6 +142,8 @@ function ChoreographyView({ id }: { id: string }) {
                 graph={graph}
                 exercises={exerciseById}
                 selection={selection}
+                editable={editable}
+                onRouteError={() => showStatus("error", "Prechod nesmie prechádzať cez stav.")}
                 onSelect={setSelection}
                 onConnect={(from, to) => {
                   setTransitionLabel("");
@@ -148,7 +161,7 @@ function ChoreographyView({ id }: { id: string }) {
             </Card>
             {run ? (
               <RunPanel graph={graph} run={run} sending={control.sending} onSignal={control.signal} />
-            ) : (
+            ) : editable && (
               <GraphInspector
                 graph={graph}
                 selection={selection}
@@ -167,7 +180,7 @@ function ChoreographyView({ id }: { id: string }) {
         </div>
       )}
 
-      {graph && connection && !run && (
+      {graph && connection && editable && (
         <Dialog.Root open onOpenChange={(open) => { if (!open) setConnection(null); }}>
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
@@ -200,13 +213,13 @@ function ChoreographyView({ id }: { id: string }) {
       )}
 
       <ConfirmDialog
-        open={toRemove !== null && !run}
+        open={toRemove !== null && editable}
         onOpenChange={(open) => { if (!open) setToRemove(null); }}
         title="Odstrániť stav z choreografie?"
         description={`Stav „${toRemove?.label}“ a jeho prechody sa odstránia z choreografie. Cvičenie zostane.`}
         confirmLabel="Odstrániť"
         onConfirm={() => {
-          if (!toRemove || run) return;
+          if (!toRemove || !editable) return;
           choreography.removeState(toRemove.id);
           setSelection(null);
         }}

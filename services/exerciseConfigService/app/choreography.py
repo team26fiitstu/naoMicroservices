@@ -290,6 +290,15 @@ def get_choreography(choreography_id: str) -> dict:
     doc = _read_json(choreography_path(choreography_id))
     if isinstance(doc, dict):
         doc.setdefault("schema_version", 1)
+        transitions = doc.get("transitions")
+        if isinstance(transitions, list):
+            for transition in transitions:
+                if not isinstance(transition, dict):
+                    continue
+                label = transition.get("label")
+                if isinstance(label, str) and not label.strip():
+                    # Old schema versions accepted whitespace-only labels.
+                    transition["label"] = str(transition.get("id") or "").strip() or "Transition"
     return doc
 
 

@@ -11,9 +11,17 @@ export function useChoreography(id: string) {
   const [exercises, setExercises] = useState<ExerciseSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [savedGraph, setSavedGraph] = useState<Choreography | null>(null);
+  const [recoveryFailed, setRecoveryFailed] = useState(false);
   const { status, show: showStatus } = useStatus();
   // latest graph for changes made after awaits, render closure may be stale
   const latest = useRef<Choreography | null>(null);
+  const persisted = useRef<Choreography | null>(null);
+  const recordSaved = useCallback((next: Choreography) => {
+    persisted.current = next;
+    setSavedGraph(next);
+    setRecoveryFailed(false);
+  }, []);
   // saves sent one after another, so older graph never overwrites newer one on server
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -30,16 +38,28 @@ export function useChoreography(id: string) {
       // A recovery read must not replace a graph edited while it was in flight.
       if (latest.current !== previous) return;
       latest.current = loaded;
+      recordSaved(loaded);
       setGraph(loaded);
       setExercises(list);
       setFailed(false);
     } catch (err) {
       showStatus("error", failureText("Načítanie choreografie zlyhalo", err));
       setFailed(!latest.current);
+      setRecoveryFailed(!!latest.current && latest.current !== persisted.current);
     } finally {
       setLoading(false);
     }
-  }, [id, showStatus]);
+  }, [id, recordSaved, showStatus]);
+
+  const reloadAfterSaves = async (afterFailure: boolean) => {
+    let pending: Promise<unknown>;
+    do {
+      pending = queue.current;
+      await pending;
+    } while (pending !== queue.current);
+    if (!afterFailure || latest.current !== persisted.current) await load();
+  };
+  const reload = () => reloadAfterSaves(false);
 
   useEffect(() => { load(); }, [load]);
 
@@ -49,7 +69,10 @@ export function useChoreography(id: string) {
     const next = change(latest.current);
     if (next === latest.current) return false;
     show(next);
-    const save = queue.current.then(() => saveChoreography(next));
+    const save = queue.current.then(async () => {
+      await saveChoreography(next);
+      recordSaved(next);
+    });
     queue.current = save.catch(() => {});
     try {
       await save;
@@ -57,7 +80,7 @@ export function useChoreography(id: string) {
     } catch (err) {
       showStatus("error", failureText("Uloženie zlyhalo", err));
       // reload after queued saves finish, so screen shows final server copy
-      queue.current.then(load);
+      void reloadAfterSaves(true);
       return false;
     }
   };
@@ -103,10 +126,8 @@ export function useChoreography(id: string) {
     const label = name.trim();
     return update((g) => {
       if (!label || !g.states.some((s) => s.id === from) || !g.states.some((s) => s.id === to)) return g;
-      const ids = new Set(g.transitions.map((t) => t.id));
-      let number = 1;
-      while (ids.has(`t${number}`)) number++;
-      const id = `t${number}`;
+      // getRandomValues is also available on HTTP deployments.
+      const id = `t-${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
       return { ...g, transitions: [...g.transitions, { id, from, to, label }] };
     });
   };
@@ -140,5 +161,6 @@ export function useChoreography(id: string) {
 
   const setInitialState = (stateId: string) => update((g) => g.states.some((s) => s.id === stateId) ? { ...g, initial_state: stateId } : g);
 
-  return { graph, exercises, loading, failed, reload: load, status, showStatus, rename, renameState, addTransition, renameTransition, setTransitionBends, removeTransition, moveState, addState, addNewExercise, removeState, setInitialState, changeExercise, duplicateState };
+  const canStart = () => latest.current !== null && latest.current === persisted.current;
+  return { graph, exercises, loading, failed, recoveryFailed, unsaved: graph !== savedGraph, canStart, reload, status, showStatus, rename, renameState, addTransition, renameTransition, setTransitionBends, removeTransition, moveState, addState, addNewExercise, removeState, setInitialState, changeExercise, duplicateState };
 }

@@ -11,6 +11,7 @@ type TransitionEdgeData = {
   opposite: boolean;
   markers: EdgeMarkers;
   bends?: BendPoint[];
+  onRouteError: () => void;
   onBendsChange: (id: string, bends: BendPoint[]) => void;
   run?: "next" | "dimmed";
 };
@@ -47,7 +48,7 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
       : []);
   const labelScale = Math.max(1, 0.9 / zoom);
   const labelClearance = { x: Math.min(84, 11 + Array.from(data.label).length * 5.5) * labelScale, y: 14 * labelScale };
-  const editable = selected && !data.run;
+  const editable = !!selected && !data.run;
   const bends = (editable ? preview : null) ?? data.bends ?? [];
   const boxes = [sourceBox, targetBox, ...obstacles];
   const direct: Segment = { from: start, to: end };
@@ -69,9 +70,9 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
     })),
   ];
   const path = `M${start.x} ${start.y}` + segments.map(({ to }) => ` L${to.x} ${to.y}`).join("");
-  const label = routeMidpoint(segments);
-  // Keep the label clear of the draggable midpoint while editing.
-  const labelY = label.y - (editable ? 18 * labelScale : 0);
+  const collision = bends.length > 0 && routeCrosses(segments, boxes);
+  const label = placeLabel(routeMidpoint(segments), boxes, labelClearance, labelScale, editable);
+  const routeWarning = "Prechod nesmie prechádzať cez stav.";
   const strokeWidth = Math.max(2.4, 1.8 / zoom);
   const marker = data.run === "next" ? data.markers.next : selected ? data.markers.selected : data.markers.plain;
   const gap = end.x - (sourceBox.x + sourceBox.width);
@@ -90,6 +91,10 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
   const chosenPoint = chosenSegment && mix(chosenSegment.from, chosenSegment.to, segmentChoice.fraction);
 
   const saveBends = (points: Point[]) => {
+    if (points.length && routeCrosses(manualRoute(start, end, points, sourceBox, targetBox), boxes)) {
+      data.onRouteError();
+      return;
+    }
     setSegmentChoice(null);
     data.onBendsChange(id, points);
   };
@@ -164,7 +169,8 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
         markerEnd={`url(#${marker}${compact ? "-compact" : ""})`}
         style={{
           strokeWidth,
-          stroke: data.run === "next" ? "var(--success)" : selected ? "var(--info)" : "var(--foreground)",
+          stroke: data.run === "next" ? "var(--success)" : collision && !data.run ? "var(--destructive)" : selected ? "var(--info)" : "var(--foreground)",
+          strokeDasharray: collision && !data.run ? `${6 / zoom} ${4 / zoom}` : undefined,
           opacity,
           strokeLinecap: "round",
           strokeLinejoin: "miter",
@@ -277,13 +283,14 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
         )}
         <div
           data-transition-label
-          title={data.label}
-          style={{ transform: `translate(-50%, -50%) translate(${label.x}px, ${labelY}px) scale(${labelScale})` }}
+          title={collision && !data.run ? `${data.label} — ${routeWarning}` : data.label}
+          style={{ transform: `translate(-50%, -50%) translate(${label.x}px, ${label.y}px) scale(${labelScale})` }}
           className={cn(
             "nodrag nopan pointer-events-auto absolute max-w-40 cursor-pointer truncate rounded-base border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground shadow-sm",
             data.run === "next" && "border-success bg-[color-mix(in_oklab,var(--success)_12%,var(--card))]",
             data.run === "dimmed" && "cursor-default opacity-35",
-            !data.run && selected && "border-info bg-[color-mix(in_oklab,var(--info)_12%,var(--card))]",
+            !data.run && collision && "border-destructive text-destructive",
+            !data.run && !collision && selected && "border-info bg-[color-mix(in_oklab,var(--info)_12%,var(--card))]",
           )}
         >
           {data.label}
@@ -386,6 +393,32 @@ function endpointTurns(handle: Point, bend: Point, box: Box, direction: number):
 function inside(p: Point, box: Box, padding: Point) {
   return p.x > box.x - padding.x && p.x < box.x + box.width + padding.x &&
     p.y > box.y - padding.y && p.y < box.y + box.height + padding.y;
+}
+
+function routeCrosses(segments: Segment[], boxes: Box[]): boolean {
+  return segments.some((segment) => boxes.some((box) => crosses(segment, box)));
+}
+
+function placeLabel(midpoint: Point, boxes: Box[], padding: Point, scale: number, editable: boolean): Point {
+  const preferred = { x: midpoint.x, y: midpoint.y - (editable ? 18 * scale : 0) };
+  const free = (point: Point) => !boxes.some((box) => inside(point, box, padding));
+  if (free(preferred)) return preferred;
+
+  const vertical = boxes.filter((box) => inside(preferred, box, padding));
+  const above = Math.min(...vertical.map((box) => box.y)) - padding.y - 2;
+  const below = Math.max(...vertical.map((box) => box.y + box.height)) + padding.y + 2;
+  const candidates = [
+    { x: midpoint.x, y: above },
+    { x: midpoint.x, y: below },
+    { x: Math.min(...vertical.map((box) => box.x)) - padding.x - 2, y: preferred.y },
+    { x: Math.max(...vertical.map((box) => box.x + box.width)) + padding.x + 2, y: preferred.y },
+  ];
+  const nearby = candidates.filter(free).sort((a, b) => distance(a, preferred) - distance(b, preferred))[0];
+  if (nearby) return nearby;
+
+  const top = Math.min(...boxes.map((box) => box.y)) - padding.y - 2;
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + padding.y + 2;
+  return { x: midpoint.x, y: preferred.y - top < bottom - preferred.y ? top : bottom };
 }
 
 function route(start: Point, end: Point, from: Box, to: Box, obstacles: Box[], loop: boolean,

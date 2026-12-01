@@ -458,3 +458,93 @@ test("Delete and Backspace open state removal confirmation and preserve the init
   expect(server.graph.initial_state).toBe("a");
   expect(server.saves).toBe(1);
 });
+
+test("waits for the saved graph before starting and never reuses a removed transition ID", async ({ page }) => {
+  const server = await openGraph(page);
+  let allowSave!: () => void;
+  const permit = new Promise<void>((resolve) => { allowSave = resolve; });
+  let blocked = false;
+  await page.route(`**${graphUrl}`, async (route) => {
+    if (route.request().method() === "PUT" && !blocked) {
+      blocked = true;
+      await permit;
+    }
+    await route.fallback();
+  });
+  let startGraph: typeof initialGraph | undefined;
+  let finishStart!: () => void;
+  const starting = new Promise<void>((resolve) => { finishStart = resolve; });
+  await page.route("**/choreography/test-graph/run", async (route) => {
+    startGraph = structuredClone(server.graph);
+    await starting;
+    await route.fulfill({ json: {
+      run_id: "test-run", choreography_id: "test-graph", state_id: "a", status: "waiting",
+      outgoing_transitions: server.graph.transitions.filter((transition) => transition.from === "a"), error: null,
+    } });
+  });
+
+  await page.getByText("Vpred", { exact: true }).click();
+  await page.getByRole("button", { name: "Odstrániť prechod" }).click();
+  const dialog = await connect(page, "a", "a");
+  await dialog.getByRole("textbox").fill("Nový prechod");
+  await dialog.getByRole("button", { name: "Pridať", exact: true }).click();
+  const start = page.getByRole("button", { name: "Spustiť" });
+  await expect(start).toBeDisabled();
+  expect(startGraph).toBeUndefined();
+  allowSave();
+
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect.poll(() => startGraph?.transitions.length).toBe(3);
+  const added = startGraph!.transitions.find((transition) => transition.label === "Nový prechod");
+  expect(added).toMatchObject({ from: "a", to: "a" });
+  expect(added?.id).not.toBe("t1");
+  await expect(node(page, "a").locator(".source")).not.toHaveClass(/\bconnectable\b/);
+  finishStart();
+  await expect(page.getByRole("button", { name: "Zastaviť" })).toBeVisible();
+});
+
+test("rejects a bend whose adjoining segments pass through a third state", async ({ page }) => {
+  const server = await openGraph(page);
+  server.graph.states = [
+    initialGraph.states[0],
+    { ...initialGraph.states[1], x: 480 },
+    { id: "c", exercise_id: "one", label: "Prekážka", x: 245, y: 72 },
+  ];
+  await page.reload();
+  await node(page, "c").waitFor();
+  await page.getByRole("button", { name: "Prispôsobiť graf" }).click();
+  await page.getByText("Vpred", { exact: true }).click();
+
+  const initial = await segmentPoint(page, "t1", 0, 0.3);
+  const obstacle = (await node(page, "c").boundingBox())!;
+  const path = page.getByTestId("rf__edge-t1").locator(".react-flow__edge-path");
+  await page.mouse.move(initial.screenX, initial.screenY);
+  await page.mouse.down();
+  await page.mouse.move(initial.screenX, obstacle.y + obstacle.height + 35, { steps: 12 });
+  await expect(path).toHaveAttribute("style", /stroke-dasharray/);
+  await page.mouse.up();
+  await expect(page.getByText("Prechod nesmie prechádzať cez stav.", { exact: true })).toBeVisible();
+  await expect(path).toHaveAttribute("d", /^M[^L]+L[^LQC]+$/);
+  expect(server.saves).toBe(0);
+});
+
+test("does not signal a displayed transition whose destination differs from the active run", async ({ page }) => {
+  await openGraph(page);
+  const oldTransition = { ...initialGraph.transitions[0], to: "a" };
+  const run = {
+    run_id: "stale-run", choreography_id: "test-graph", state_id: "a", status: "waiting",
+    outgoing_transitions: [oldTransition], error: null,
+  };
+  await page.route("**/run/current", (route) => route.fulfill({ json: run }));
+  await page.route("**/run/stale-run", (route) => route.fulfill({ json: run }));
+  await page.route("**/run/stale-run/signal", (route) => route.fulfill({ status: 409, json: { error: "Unexpected signal" } }));
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Zastaviť" })).toBeVisible();
+  const edgePath = page.getByTestId("rf__edge-t1").locator(".react-flow__edge-path");
+  await expect(edgePath).toHaveAttribute("style", /opacity: 0.38/);
+  const unexpected = page.waitForRequest("**/run/stale-run/signal", { timeout: 500 }).catch(() => null);
+  await page.locator('[data-transition-label][title="Vpred"]').click();
+  expect(await unexpected).toBeNull();
+});

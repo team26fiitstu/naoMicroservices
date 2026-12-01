@@ -17,6 +17,8 @@ type Props = {
   graph: Choreography;
   exercises: Map<string, ExerciseSummary>;
   selection: GraphSelection;
+  editable: boolean;
+  onRouteError: () => void;
   onSelect: (selection: GraphSelection) => void;
   onConnect: (from: string, to: string) => void;
   onRequestRemoveState?: (id: string) => void;
@@ -31,10 +33,11 @@ type Props = {
 };
 
 // graph on React Flow, positions saved when drag ends
-export function GraphCanvas({ graph, exercises, selection, onSelect, onConnect, onRequestRemoveState, onRemoveTransition, onBendsChange, onMove, onOpen, run, onSignal, onGoto }: Props) {
+export function GraphCanvas({ graph, exercises, selection, editable, onRouteError, onSelect, onConnect, onRequestRemoveState, onRemoveTransition, onBendsChange, onMove, onOpen, run, onSignal, onGoto }: Props) {
   // only parts graph draws, so polled run without changes does not rebuild nodes and edges
   const runState = run?.state_id;
   const runStatus = run?.status;
+  const outgoing = run?.outgoing_transitions;
   // marker ids go into url(#...), keep only safe characters
   const id = useId().replace(/[^\w-]/g, "");
   const markers = useMemo<EdgeMarkers>(() => ({ plain: `${id}-arrow`, selected: `${id}-arrow-selected`, next: `${id}-arrow-next` }), [id]);
@@ -53,9 +56,9 @@ export function GraphCanvas({ graph, exercises, selection, onSelect, onConnect, 
         source: exercises.get(s.exercise_id)?.source,
         run: runState === s.id ? (runStatus === "performing" ? "performing" : "waiting") : undefined,
       },
-      selected: !runState && selection?.kind === "state" && selection.id === s.id,
+      selected: editable && selection?.kind === "state" && selection.id === s.id,
     })));
-  }, [graph, exercises, selection, runState, runStatus, setNodes]);
+  }, [graph, exercises, selection, editable, runState, runStatus, setNodes]);
 
   const canvas = useRef<HTMLDivElement>(null);
   const [flow, setFlow] = useState<ReactFlowInstance<StateFlowNode, TransitionFlowEdge> | null>(null);
@@ -109,28 +112,32 @@ export function GraphCanvas({ graph, exercises, selection, onSelect, onConnect, 
       else groups.set(groupKey, [id]);
     }
 
+    const outgoingById = new Map(outgoing?.map((edge) => [edge.id, edge]));
     return graph.transitions.map((t) => {
       const group = groups.get(key(t.from, t.to))!;
       const index = group.indexOf(t.id);
       const opposite = groups.has(key(t.to, t.from));
+      const activeTransition = outgoingById.get(t.id);
+      const matchesRun = activeTransition?.from === t.from && activeTransition.to === t.to;
       return {
         id: t.id,
         source: t.from,
         target: t.to,
         type: "transition",
-        selected: !runState && selection?.kind === "transition" && selection.id === t.id,
+        selected: editable && selection?.kind === "transition" && selection.id === t.id,
         data: {
           label: t.label,
           bends: t.bend_points,
           onBendsChange,
+          onRouteError,
           lane: index,
           opposite: t.from !== t.to && opposite,
           markers,
-          run: runState ? (t.from === runState ? "next" : "dimmed") : undefined,
+          run: runState ? (matchesRun ? "next" : "dimmed") : undefined,
         },
       };
     });
-  }, [graph, selection, runState, markers, onBendsChange]);
+  }, [graph, selection, editable, runState, outgoing, markers, onBendsChange, onRouteError]);
 
   // during run node click moves state without content, next transition click sends signal
   const waiting = runStatus === "waiting";
@@ -157,29 +164,29 @@ export function GraphCanvas({ graph, exercises, selection, onSelect, onConnect, 
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onNodeDragStop={(_, node) => {
-          if (run) return;
+          if (!editable) return;
           onMove(node.id, Math.round(node.position.x), Math.round(node.position.y));
           requestAnimationFrame(() => fitContent(true));
         }}
         onNodeClick={(_, node) => {
-          if (!run) onSelect({ kind: "state", id: node.id });
+          if (editable) onSelect({ kind: "state", id: node.id });
           else if (waiting && node.id !== runState) onGoto(node.id);
         }}
-        onNodeDoubleClick={(_, node) => { if (!run) onOpen(node.id); }}
+        onNodeDoubleClick={(_, node) => { if (editable) onOpen(node.id); }}
         onEdgeClick={(_, edge) => {
-          if (!run) onSelect({ kind: "transition", id: edge.id });
-          else if (waiting && edge.source === runState) onSignal(edge.id);
+          if (editable) onSelect({ kind: "transition", id: edge.id });
+          else if (waiting && edge.data?.run === "next") onSignal(edge.id);
         }}
-        onPaneClick={() => { if (!run) onSelect(null); }}
-        nodesDraggable={!run}
-        elementsSelectable={!run}
-        nodesConnectable={!run}
-        onConnect={({ source, target }) => { if (!run) onConnect(source, target); }}
-        deleteKeyCode={!run && onRemoveTransition ? DELETE_KEYS : null}
+        onPaneClick={() => { if (editable) onSelect(null); }}
+        nodesDraggable={editable}
+        elementsSelectable={editable}
+        nodesConnectable={editable}
+        onConnect={({ source, target }) => { if (editable) onConnect(source, target); }}
+        deleteKeyCode={editable && onRemoveTransition ? DELETE_KEYS : null}
         onBeforeDelete={async ({ nodes: selectedNodes, edges: selectedEdges }) => {
-          if (!run && selection?.kind === "state" && selectedNodes.some((node) => node.id === selection.id)) {
+          if (editable && selection?.kind === "state" && selectedNodes.some((node) => node.id === selection.id)) {
             onRequestRemoveState?.(selection.id);
-          } else if (!run && selection?.kind === "transition" && selectedEdges.some((edge) => edge.id === selection.id)) {
+          } else if (editable && selection?.kind === "transition" && selectedEdges.some((edge) => edge.id === selection.id)) {
             onRemoveTransition?.(selection.id);
           }
           // Keep the controlled graph intact until the editor handles the removal.

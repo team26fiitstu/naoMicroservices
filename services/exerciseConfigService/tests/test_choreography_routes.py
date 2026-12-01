@@ -102,6 +102,26 @@ class ChoreographyRoutes(OfflineCase):
         # the exercises themselves stay untouched
         self.assertEqual(len(self.client.get("/exercise/list").json), 2)
 
+    def test_old_graph_with_blank_transition_label_remains_editable(self):
+        exercise_id = self.create_exercise()
+        doc = self.make_doc(exercise_id, exercise_id)
+        stored = self.client.post("/choreography/create", json=doc).json
+        url = f"/choreography/{stored['id']}"
+        path = self.root / "_choreographies" / f"{stored['id']}.json"
+        stored["transitions"][0]["label"] = "   "
+        path.write_text(json.dumps(stored))
+
+        loaded = self.client.get(url)
+        self.assertEqual(loaded.status_code, 200)
+        self.assertEqual(loaded.json["transitions"][0]["label"], "t1")
+        doc["transitions"] = loaded.json["transitions"]
+        doc["name"] = "Renamed"
+        self.assertEqual(self.client.put(url, json=doc).status_code, 200)
+        self.assertEqual(json.loads(path.read_text())["transitions"][0]["label"], "t1")
+
+        doc["transitions"][0]["label"] = "   "
+        self.assertEqual(self.client.put(url, json=doc).status_code, 400)
+
     def test_update_persists_ordered_bend_points_and_rejects_invalid_coordinates(self):
         exercise_a = self.create_exercise("Pohyb 1")
         exercise_b = self.create_exercise("Pohyb 2")
