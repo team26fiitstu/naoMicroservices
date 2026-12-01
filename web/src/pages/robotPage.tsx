@@ -97,7 +97,7 @@ export default function RobotPage() {
       {/* both columns are stretched to the same height, the log panel fills the left one */}
       <div className="grid grid-cols-1 gap-(--layout-gap) lg:grid-cols-[minmax(0,380px)_1fr]">
         <div className="flex flex-col gap-(--layout-gap)">
-          <Card className="items-center gap-4 px-5 py-5">
+          <Card className="items-center gap-4 p-(--layout-gap)">
             <BodyMap joints={joints} selected={selected} onSelect={setSelected} stale={stale} />
             <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               {LEGEND.map(({ level, text }) => (

@@ -7,7 +7,7 @@ type Props = { icon: LucideIcon; label: string; value: string; hint?: string; do
 // small card with one value of the robot state, dot is a bg-* colour class
 export function StatCard({ icon: Icon, label, value, hint, dot }: Props) {
   return (
-    <Card className="min-w-0 gap-1 px-5 py-4">
+    <Card className="min-w-0 gap-1 p-(--layout-gap)">
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Icon className="h-3.5 w-3.5" />
         {label}

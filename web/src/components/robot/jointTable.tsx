@@ -27,16 +27,16 @@ export function JointTable({ joints, selected, onSelect, stale }: Props) {
   }, [selected]);
 
   return (
-    <Card className={cn("gap-0 overflow-x-auto px-0 py-2", stale && "opacity-50")}>
+    <Card className={cn("gap-0 overflow-x-auto px-0 py-(--layout-gap)", stale && "opacity-50")}>
       <table className="w-full whitespace-nowrap text-sm">
         <thead>
           <tr className="text-left text-xs text-muted-foreground">
-            <th className="px-5 py-2 font-medium">Kĺb</th>
-            <th className="px-3 py-2 font-medium">Teplota</th>
-            <th className="px-3 py-2 font-medium" title="Stav teploty hlásený robotom NAO, 0 je v poriadku">Stav NAO</th>
-            <th className={cn(DETAIL_CELL, "font-medium")}>Poloha</th>
-            <th className={cn(DETAIL_CELL, "font-medium")}>Prúd</th>
-            <th className="px-5 py-2 text-right font-medium">Stav</th>
+            <th className="px-(--layout-gap) pb-2 font-medium">Kĺb</th>
+            <th className="px-3 pb-2 font-medium">Teplota</th>
+            <th className="px-3 pb-2 font-medium" title="Stav teploty hlásený robotom NAO, 0 je v poriadku">Stav NAO</th>
+            <th className={cn(DETAIL_CELL, "pt-0 font-medium")}>Poloha</th>
+            <th className={cn(DETAIL_CELL, "pt-0 font-medium")}>Prúd</th>
+            <th className="px-(--layout-gap) pb-2 text-right font-medium">Stav</th>
           </tr>
         </thead>
         <tbody>
@@ -53,7 +53,7 @@ export function JointTable({ joints, selected, onSelect, stale }: Props) {
                   selected.includes(joint.name) && "bg-muted",
                 )}
               >
-                <td className="px-5 py-2 font-medium">{joint.name}</td>
+                <td className="px-(--layout-gap) py-2 font-medium">{joint.name}</td>
                 <td className="px-3 py-2">
                   <div className="flex items-center gap-3">
                     <span className="w-16 whitespace-nowrap">{formatNumber(joint.temperature_c, 1, "°C")}</span>
@@ -69,7 +69,7 @@ export function JointTable({ joints, selected, onSelect, stale }: Props) {
                 </td>
                 <td className={cn(DETAIL_CELL, "text-muted-foreground")}>{formatNumber(joint.position_rad, 2, "rad")}</td>
                 <td className={cn(DETAIL_CELL, "text-muted-foreground")}>{formatNumber(joint.current_a, 2, "A")}</td>
-                <td className="px-5 py-2 text-right">
+                <td className="px-(--layout-gap) py-2 text-right">
                   <Badge variant="outline" className={cn("font-normal", level.text)}>{level.label}</Badge>
                 </td>
               </tr>
