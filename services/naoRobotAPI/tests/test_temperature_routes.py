@@ -1,6 +1,7 @@
 """Offline tests for joint temperature reading and logging in naoRobotAPI."""
 import csv
 import io
+import os
 import shutil
 import sys
 import tempfile
@@ -243,6 +244,37 @@ class TemperatureRoutes(OfflineCase):
             self.assertEqual(self.client.get("/temperature/log/%s" % log_id).status_code, 404, log_id)
             self.assertEqual(
                 self.client.get("/temperature/log/%s/summary" % log_id).status_code, 404, log_id)
+
+    def test_delete_log(self):
+        log_id = self.client.post("/temperature/log/start", json={"interval_s": 0.2, "label": "to delete"}).json["log_id"]
+        self.assertTrue(wait_until(lambda: self.logger.active()["samples"] >= 1))
+        running = self.client.delete("/temperature/log/%s" % log_id)
+        self.assertEqual(running.status_code, 409)
+        self.assertTrue(os.path.isfile(os.path.join(self.log_dir, log_id + ".csv")))
+
+        self.client.post("/temperature/log/stop")
+        self.assertEqual(sorted(os.listdir(self.log_dir)), [log_id + ".csv", log_id + ".summary.json"])
+        deleted = self.client.delete("/temperature/log/%s" % log_id)
+        self.assertEqual((deleted.status_code, deleted.json), (200, {"deleted": log_id}))
+        self.assertEqual(os.listdir(self.log_dir), [])
+        self.assertEqual(self.client.get("/temperature/log").json, {"logs": []})
+        self.assertEqual(self.client.delete("/temperature/log/%s" % log_id).status_code, 404)
+
+    def test_delete_log_without_summary(self):
+        # a log interrupted by a service restart has only its CSV file
+        with open(os.path.join(self.log_dir, "20261201-120000-cut.csv"), "w") as handle:
+            handle.write(",".join(temperature.CSV_FIELDS) + "\n")
+        self.assertEqual(self.client.delete("/temperature/log/20261201-120000-cut").status_code, 200)
+        self.assertEqual(os.listdir(self.log_dir), [])
+
+    def test_delete_rejects_invalid_log_id(self):
+        outside = os.path.join(os.path.dirname(self.log_dir), "outside.csv")
+        with open(outside, "w") as handle:
+            handle.write("keep\n")
+        self.addCleanup(os.remove, outside)
+        for log_id in ("missing", "bad.id", "a..b", "..%2Foutside", "%2E%2E"):
+            self.assertEqual(self.client.delete("/temperature/log/%s" % log_id).status_code, 404, log_id)
+        self.assertTrue(os.path.isfile(outside))
 
     def test_list_without_logs(self):
         temperature_api._logger = temperature.TemperatureLogger(self.log_dir + "-missing")

@@ -39,6 +39,10 @@ class NotRunning(Exception):
     pass
 
 
+class LogIsRunning(Exception):
+    pass
+
+
 def nao_address():
     return os.environ.get("NAO_IP", "127.0.0.1"), int(os.environ.get("NAO_PORT", 9559))
 
@@ -305,6 +309,20 @@ class TemperatureLogger(object):
             raise KeyError(log_id)
         with open(path) as handle:
             return json.load(handle)
+
+    def delete(self, log_id):
+        """Delete the CSV file and the summary of a recorded log; the running log cannot be deleted."""
+        csv_path = self._path(log_id, ".csv")
+        summary_path = self._path(log_id, ".summary.json")
+        # The lock keeps a log from being deleted while it is being started or finished.
+        with self._lock:
+            if self._active is not None and self._active.log_id == log_id:
+                raise LogIsRunning("the running temperature log cannot be deleted")
+            if not os.path.isfile(csv_path):
+                raise KeyError(log_id)
+            os.remove(csv_path)
+            if os.path.isfile(summary_path):
+                os.remove(summary_path)
 
     def list_logs(self):
         if not os.path.isdir(self.log_dir):

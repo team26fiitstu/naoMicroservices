@@ -26,6 +26,7 @@ The API listens on `http://localhost:5000`. The container uses Python 2.7 and th
 - `GET /temperature` — read-only snapshot of all joints; see below.
 - `POST /temperature/log/start`, `POST /temperature/log/stop` — start and stop background temperature logging.
 - `GET /temperature/log/active`, `GET /temperature/log`, `GET /temperature/log/<log_id>`, `GET /temperature/log/<log_id>/summary` — the running log, recorded logs, a log as CSV, and its summary.
+- `DELETE /temperature/log/<log_id>` — delete a recorded log (CSV and summary); `409` for the running log.
 
 Reservation tokens must be non-empty strings of at most 64 characters.
 

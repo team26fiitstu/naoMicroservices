@@ -15,6 +15,7 @@ All paths are on `naoRobotAPI` (port 5000).
 | GET | `/temperature/log` | Recorded logs, newest first |
 | GET | `/temperature/log/<log_id>` | Download the log as CSV |
 | GET | `/temperature/log/<log_id>/summary` | Summary of a finished or running log |
+| DELETE | `/temperature/log/<log_id>` | Delete the CSV and summary of a recorded log; `409` for the running log, `404` for an unknown one |
 
 `POST /temperature/log/start` accepts an optional JSON body:
 
