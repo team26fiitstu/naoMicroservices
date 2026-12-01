@@ -126,9 +126,17 @@ test("allows a new self-transition", async ({ page }) => {
 
 test("requires a different initial state before removal and removes all incident edges", async ({ page }) => {
   const server = await openGraph(page);
+  const initialMarker = (id: string) => node(page, id).getByRole("img", { name: "Počiatočný stav", exact: true });
+  await expect(initialMarker("a")).toBeVisible();
+  await expect(initialMarker("b")).toHaveCount(0);
   await node(page, "b").click();
   await page.getByRole("button", { name: "Nastaviť ako počiatočný" }).click();
   await expect.poll(() => server.graph.initial_state).toBe("b");
+  await expect(initialMarker("a")).toHaveCount(0);
+  await expect(initialMarker("b")).toBeVisible();
+  await page.reload();
+  await expect(initialMarker("b")).toBeVisible();
+  await node(page, "b").click();
   const remove = page.getByRole("button", { name: "Odstrániť z choreografie" });
   await expect(remove).toBeDisabled();
   await expect(page.getByText("Pred odstránením nastavte iný stav ako počiatočný.")).toBeVisible();

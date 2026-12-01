@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeftRight, ArrowRight, ArrowUpRight, Copy, Film, Flag, Trash2 } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, ArrowUpRight, Copy, Film, House, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { MetaItem, MetaRow } from "@/components/ui/meta";
@@ -57,12 +57,12 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
           <MetaRow>
             {source && <MetaItem icon={source.icon}>{source.label}</MetaItem>}
             {exercise?.source === "video" && <MetaItem icon={Film}>{exercise.frame_count} {pluralSk(exercise.frame_count, "snímka", "snímky", "snímok")}</MetaItem>}
-            {initial && <MetaItem icon={Flag}>Počiatočný</MetaItem>}
+            {initial && <MetaItem icon={House}>Počiatočný</MetaItem>}
           </MetaRow>
         </div>
         <div className="flex flex-col gap-2">
           <Button size="sm" variant="outline" onClick={() => onSetInitial(state.id)} disabled={initial}>
-            <Flag className="h-3.5 w-3.5" />
+            <House className="h-3.5 w-3.5" />
             Nastaviť ako počiatočný
           </Button>
           <Button size="sm" variant={changing === state.id ? "secondary" : "outline"} onClick={() => setChanging(changing === state.id ? null : state.id)}>
