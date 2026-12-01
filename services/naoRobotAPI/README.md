@@ -95,3 +95,5 @@ The web server (nginx in Docker and Kubernetes, and the Vite dev proxy) forwards
 | `volume_percent` | `ALAudioDevice.getOutputVolume()` |
 
 The address is the configured one, not an address reported by the robot: in the lab the robot is reached through a forwarded port (for example `9561`), which the robot itself does not know.
+
+The web server (nginx in Docker and Kubernetes, and the Vite dev proxy) forwards the exact path `/robot/status` to this service. The Robot page of the web app polls it every 5 s and marks a battery below 30 % (`MIN_BATTERY_PERCENT` in `web/src/lib/robot.ts`), the limit of the *Robot Lab Safety and Test Record Handbook*.
