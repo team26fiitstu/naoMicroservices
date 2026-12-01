@@ -13,17 +13,17 @@ const barWidth = (temperature: number) => `${Math.max(4, Math.min(100, ((tempera
 
 type Props = {
   joints: Joint[];
-  selected: string | null;
-  onSelect: (name: string) => void;
+  selected: string[];
+  onSelect: (names: string[]) => void;
   stale: boolean;
 };
 
 export function JointTable({ joints, selected, onSelect, stale }: Props) {
   const rows = useRef(new Map<string, HTMLTableRowElement>());
 
-  // joint picked on the drawing is scrolled into view
+  // the hottest of the joints picked on the drawing is scrolled into view
   useEffect(() => {
-    if (selected) rows.current.get(selected)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (selected.length) rows.current.get(selected[0])?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selected]);
 
   return (
@@ -46,11 +46,11 @@ export function JointTable({ joints, selected, onSelect, stale }: Props) {
               <tr
                 key={joint.name}
                 ref={(row) => { if (row) rows.current.set(joint.name, row); else rows.current.delete(joint.name); }}
-                onClick={() => onSelect(joint.name)}
+                onClick={() => onSelect([joint.name])}
                 className={cn(
                   "cursor-pointer border-t tabular-nums transition-colors hover:bg-muted/50",
                   !stale && joint.level === "hot" && "bg-destructive/10 hover:bg-destructive/15",
-                  selected === joint.name && "bg-muted",
+                  selected.includes(joint.name) && "bg-muted",
                 )}
               >
                 <td className="px-5 py-2 font-medium">{joint.name}</td>

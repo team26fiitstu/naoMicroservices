@@ -34,7 +34,8 @@ const formatTime = (iso: string) => new Date(iso).toLocaleTimeString("sk-SK");
 export default function RobotPage() {
   const { connection, snapshot } = useRobotTemperatures();
   const { run, graph } = useCurrentRun();
-  const [selected, setSelected] = useState<string | null>(null);
+  // one joint picked in the table or all joints of a place picked on the drawing
+  const [selected, setSelected] = useState<string[]>([]);
 
   const stale = connection !== "connected";
   const joints = snapshot ? sortJoints(snapshot.joints) : [];
