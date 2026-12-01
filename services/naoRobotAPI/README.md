@@ -91,7 +91,7 @@ The web server (nginx in Docker and Kubernetes, and the Vite dev proxy) forwards
 | `address` | `NAO_IP` and `NAO_PORT` this service connects to |
 | `name`, `naoqi_version` | `ALSystem.robotName()`, `ALSystem.systemVersion()` |
 | `battery.charge_percent` | `ALBattery.getBatteryCharge()`, or `Device/SubDeviceList/Battery/Charge/Sensor/Value` in `ALMemory` |
-| `battery.charging` | `Device/SubDeviceList/Battery/Current/Sensor/Value` above 0.05 A |
+| `battery.charging` | last value of the `ALBattery` event `BatteryChargingFlagChanged` (also named `BatteryPowerPluggedChanged`) in `ALMemory`; `true` while the battery is connected to a power source |
 | `volume_percent` | `ALAudioDevice.getOutputVolume()` |
 
 The address is the configured one, not an address reported by the robot: in the lab the robot is reached through a forwarded port (for example `9561`), which the robot itself does not know.

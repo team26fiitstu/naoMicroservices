@@ -15,10 +15,10 @@ from naoqi import ALProxy
 from robot.temperature.temperature import nao_address
 
 BATTERY_CHARGE_KEY = "Device/SubDeviceList/Battery/Charge/Sensor/Value"
-# Battery current in amperes, positive while the battery is charging.
-BATTERY_CURRENT_KEY = "Device/SubDeviceList/Battery/Current/Sensor/Value"
-# Small positive currents are measurement noise, not charging.
-CHARGING_MIN_CURRENT_A = 0.05
+# ALBattery raises this event with True while the battery is connected to a power
+# source and ALMemory keeps its last value. BatteryPowerPluggedChanged is the same
+# event under its other name.
+CHARGING_FLAG_KEYS = ("BatteryChargingFlagChanged", "BatteryPowerPluggedChanged")
 
 
 def _number(value):
@@ -42,6 +42,21 @@ def _try(read):
         return None
 
 
+def _flag(value):
+    if isinstance(value, bool):
+        return value
+    value = _number(value)
+    return None if value is None else value != 0
+
+
+def _charging(memory):
+    for key in CHARGING_FLAG_KEYS:
+        flag = _flag(_try(lambda: memory.getData(key)))
+        if flag is not None:
+            return flag
+    return None
+
+
 def _percent(value):
     value = _number(value)
     if value is None:
@@ -55,11 +70,7 @@ def _battery(proxy, memory):
         # ALMemory reports the charge as a fraction from 0 to 1.
         fraction = _number(_try(lambda: memory.getData(BATTERY_CHARGE_KEY)))
         charge = fraction * 100 if fraction is not None else None
-    current = _number(_try(lambda: memory.getData(BATTERY_CURRENT_KEY)))
-    return {
-        "charge_percent": _percent(charge),
-        "charging": None if current is None else current > CHARGING_MIN_CURRENT_A,
-    }
+    return {"charge_percent": _percent(charge), "charging": _charging(memory)}
 
 
 def read_status(proxy_factory=None):

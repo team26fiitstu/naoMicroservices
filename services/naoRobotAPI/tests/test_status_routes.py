@@ -19,6 +19,7 @@ from robot.status import status, status_api  # noqa: E402
 
 BATTERY_CHARGE = "Device/SubDeviceList/Battery/Charge/Sensor/Value"
 BATTERY_CURRENT = "Device/SubDeviceList/Battery/Current/Sensor/Value"
+CHARGING_FLAG = "BatteryChargingFlagChanged"
 
 
 class FakeRobot(object):
@@ -26,7 +27,7 @@ class FakeRobot(object):
 
     def __init__(self, missing=(), memory=None, battery_fails=False):
         self.missing = set(missing)
-        self.memory = {BATTERY_CHARGE: 0.5, BATTERY_CURRENT: 0.8} if memory is None else memory
+        self.memory = {BATTERY_CHARGE: 0.5, CHARGING_FLAG: True} if memory is None else memory
         self.battery_fails = battery_fails
         self.calls = []
 
@@ -123,16 +124,20 @@ class RobotStatusTests(OfflineCase):
         self.assertIsNone(data["volume_percent"])
 
     def test_battery_falls_back_to_memory(self):
-        robot = FakeRobot(battery_fails=True, memory={BATTERY_CHARGE: 0.314, BATTERY_CURRENT: -1.2})
+        robot = FakeRobot(battery_fails=True, memory={BATTERY_CHARGE: 0.314, CHARGING_FLAG: False})
         data = self.get_status(robot)
         self.assertEqual(data["battery"], {"charge_percent": 31, "charging": False})
 
-    def test_noise_current_is_not_charging(self):
-        robot = FakeRobot(memory={BATTERY_CURRENT: 0.01})
-        self.assertFalse(self.get_status(robot)["battery"]["charging"])
+    def test_power_plugged_event_is_read_too(self):
+        robot = FakeRobot(memory={"BatteryPowerPluggedChanged": 1})
+        self.assertTrue(self.get_status(robot)["battery"]["charging"])
+
+    def test_battery_current_is_not_used_for_charging(self):
+        robot = FakeRobot(memory={BATTERY_CURRENT: 0.8})
+        self.assertIsNone(self.get_status(robot)["battery"]["charging"])
 
     def test_invalid_values_are_null(self):
-        robot = FakeRobot(memory={BATTERY_CURRENT: float("nan")})
+        robot = FakeRobot(memory={CHARGING_FLAG: "yes"})
         with patch.object(FakeProxy, "getOutputVolume", lambda self: "loud"), \
                 patch.object(FakeProxy, "robotName", lambda self: ""):
             data = self.get_status(robot)
