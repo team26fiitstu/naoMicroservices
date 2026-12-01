@@ -1,10 +1,16 @@
-import { Home, Mic, Dumbbell, Workflow, type LucideIcon } from "lucide-react";
+import { Activity, Home, Mic, Dumbbell, Workflow, type LucideIcon } from "lucide-react";
 
 type NavItem = { path: string; icon: LucideIcon; label: string; description?: string };
 
 // Single source for side menu, bottom menu and home page cards
 export const NAV_ITEMS: NavItem[] = [
   { path: "/", icon: Home, label: "Domov" },
+  {
+    path: "/robot",
+    icon: Activity,
+    label: "Robot",
+    description: "Sledujte stav robota a teplotu jeho kĺbov počas cvičenia a zapisujte ju do záznamu.",
+  },
   {
     path: "/exercises",
     icon: Dumbbell,
