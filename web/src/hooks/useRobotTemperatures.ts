@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError } from "@/lib/api";
 import { getTemperatures, type TemperatureSnapshot } from "@/lib/robot";
+import { usePolling } from "@/hooks/usePolling";
 
 export const POLL_MS = 2000;
 
@@ -15,36 +16,23 @@ type State = {
   error: string | null;
 };
 
-// GET /temperature every POLL_MS, next request only after the previous one ends
+// GET /temperature every POLL_MS
 export function useRobotTemperatures() {
   const [state, setState] = useState<State>({ connection: "loading", snapshot: null, error: null });
 
-  useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    const poll = async () => {
-      try {
-        const snapshot = await getTemperatures();
-        if (!cancelled) setState({ connection: "connected", snapshot, error: null });
-      } catch (err) {
-        if (cancelled) return;
-        const robotDown = err instanceof ApiError && err.status === 503;
-        setState((prev) => ({
-          connection: robotDown ? "robot-unavailable" : "service-unavailable",
-          snapshot: prev.snapshot,
-          error: err instanceof Error ? err.message : String(err),
-        }));
-      }
-      if (!cancelled) timer = setTimeout(poll, POLL_MS);
-    };
-
-    poll();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, []);
+  usePolling(async () => {
+    try {
+      const snapshot = await getTemperatures();
+      setState({ connection: "connected", snapshot, error: null });
+    } catch (err) {
+      const robotDown = err instanceof ApiError && err.status === 503;
+      setState((prev) => ({
+        connection: robotDown ? "robot-unavailable" : "service-unavailable",
+        snapshot: prev.snapshot,
+        error: err instanceof Error ? err.message : String(err),
+      }));
+    }
+  }, POLL_MS);
 
   return state;
 }

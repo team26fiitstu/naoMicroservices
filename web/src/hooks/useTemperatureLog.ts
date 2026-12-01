@@ -5,8 +5,10 @@ import {
   deleteTemperatureLog, getActiveLog, listTemperatureLogs, startTemperatureLog, stopTemperatureLog,
   type TemperatureLogEntry, type TemperatureLogInfo,
 } from "@/lib/robot";
-import { POLL_MS } from "@/hooks/useRobotTemperatures";
+import { usePolling } from "@/hooks/usePolling";
 import { useStatus } from "@/hooks/useStatus";
+
+const POLL_MS = 2000;
 
 // Temperature log of naoRobotAPI. The running log is polled, so a log started with curl
 // or in another tab shows here too, and a log stopped by its time limit disappears.
@@ -25,27 +27,15 @@ export function useTemperatureLog() {
     listTemperatureLogs().then(setLogs).catch(() => {/* list stays as it was */});
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    const poll = async () => {
-      const started = version.current;
-      try {
-        const info = await getActiveLog();
-        if (!cancelled && started === version.current) setActive(info);
-      } catch {
-        // naoRobotAPI unreachable, keep the last known state
-      }
-      if (!cancelled) timer = setTimeout(poll, POLL_MS);
-    };
-
-    poll();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, []);
+  usePolling(async () => {
+    const started = version.current;
+    try {
+      const info = await getActiveLog();
+      if (started === version.current) setActive(info);
+    } catch {
+      // naoRobotAPI unreachable, keep the last known state
+    }
+  }, POLL_MS);
 
   // list refreshed whenever a log starts or ends, also when it ended elsewhere
   const activeId = active?.log_id ?? null;
