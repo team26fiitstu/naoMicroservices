@@ -20,31 +20,6 @@ export type TemperatureLogInfo = {
   samples: number;
 };
 
-export type TemperatureLogJoint = {
-  joint: string;
-  start_c: number | null;
-  max_c: number | null;
-  rise_c: number | null;
-  first_warning_s: number | null;
-  position_at_warning_rad: number | null;
-  mean_current_a: number | null;
-};
-
-export type TemperatureLogSummary = {
-  log_id: string;
-  label: string;
-  active: boolean;
-  started_at: string;
-  stopped_at: string | null;
-  stop_reason: "requested" | "max_duration" | "error" | null;
-  duration_s: number;
-  samples: number;
-  read_errors: number;
-  last_error: string | null;
-  // hottest first: joints NAO flagged as hot, then by temperature rise
-  joints: TemperatureLogJoint[];
-};
-
 // list entry, fields other than log_id and active only when the summary file exists
 export type TemperatureLogEntry = {
   log_id: string;
@@ -53,7 +28,7 @@ export type TemperatureLogEntry = {
   started_at?: string;
   duration_s?: number;
   samples?: number;
-  stop_reason?: TemperatureLogSummary["stop_reason"];
+  stop_reason?: "requested" | "max_duration" | "error" | null;
 };
 
 export const getTemperatures = () => api<TemperatureSnapshot>("/temperature");
@@ -64,10 +39,15 @@ export const getActiveLog = () =>
 export const startTemperatureLog = (label: string) =>
   api<TemperatureLogInfo>("/temperature/log/start", { method: "POST", json: { label, interval_s: 1 } });
 
-export const stopTemperatureLog = () => api<TemperatureLogSummary>("/temperature/log/stop", { method: "POST" });
+// the summary in the answer is not shown, it is downloaded from the log list
+export const stopTemperatureLog = () => api("/temperature/log/stop", { method: "POST" });
 
 export const listTemperatureLogs = () =>
   api<{ logs: TemperatureLogEntry[] }>("/temperature/log").then((data) => data.logs);
+
+// deletes the CSV file and the summary, the running log cannot be deleted (409)
+export const deleteTemperatureLog = (logId: string) =>
+  api(`/temperature/log/${encodeURIComponent(logId)}`, { method: "DELETE" });
 
 export const temperatureLogCsvUrl = (logId: string) => `${API_BASE}/temperature/log/${encodeURIComponent(logId)}`;
 

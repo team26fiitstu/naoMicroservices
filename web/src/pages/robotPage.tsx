@@ -4,6 +4,7 @@ import { Page } from "@/components/layout/page";
 import { BodyMap } from "@/components/robot/bodyMap";
 import { JointTable } from "@/components/robot/jointTable";
 import { StatCard } from "@/components/robot/statCard";
+import { TemperatureLogPanel } from "@/components/robot/temperatureLogPanel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/emptyState";
@@ -92,18 +93,22 @@ export default function RobotPage() {
         <StatCard icon={Workflow} label="Práve beží" value={runCard.value} hint={runCard.hint} />
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-(--layout-gap) lg:grid-cols-[minmax(0,380px)_1fr]">
-        <Card className="items-center gap-4 px-5 py-5 lg:sticky lg:top-(--layout-gap)">
-          <BodyMap joints={joints} selected={selected} onSelect={setSelected} stale={stale} />
-          <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            {LEGEND.map(({ level, text }) => (
-              <span key={level.label} className="inline-flex items-center gap-1.5" title={text || undefined}>
-                <span className={cn("h-2 w-2 rounded-full", level.bg)} />
-                {level.label}
-              </span>
-            ))}
-          </div>
-        </Card>
+      {/* both columns are stretched to the same height, the log panel fills the left one */}
+      <div className="grid grid-cols-1 gap-(--layout-gap) lg:grid-cols-[minmax(0,380px)_1fr]">
+        <div className="flex flex-col gap-(--layout-gap)">
+          <Card className="items-center gap-4 px-5 py-5">
+            <BodyMap joints={joints} selected={selected} onSelect={setSelected} stale={stale} />
+            <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              {LEGEND.map(({ level, text }) => (
+                <span key={level.label} className="inline-flex items-center gap-1.5" title={text || undefined}>
+                  <span className={cn("h-2 w-2 rounded-full", level.bg)} />
+                  {level.label}
+                </span>
+              ))}
+            </div>
+          </Card>
+          <TemperatureLogPanel robotConnected={connection === "connected"} />
+        </div>
 
         {joints.length > 0 ? (
           <JointTable joints={joints} selected={selected} onSelect={setSelected} stale={stale} />
