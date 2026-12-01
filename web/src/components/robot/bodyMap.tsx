@@ -1,6 +1,5 @@
-import naoLight from "@/assets/robot/nao-light.webp";
-import naoDark from "@/assets/robot/nao-dark.webp";
-import { useDarkTheme } from "@/hooks/useDarkTheme";
+// grey outline on a transparent background, the same image for both themes
+import nao from "@/assets/robot/nao.webp";
 import { formatNumber, LEVELS, type Joint } from "@/lib/robot";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +14,7 @@ const JOINT_LAYOUT: Record<string, [number, number]> = {
   LHipRoll: [611, 820], LHipPitch: [611, 860], LKneePitch: [615, 1050], LAnklePitch: [607, 1210], LAnkleRoll: [607, 1250],
 };
 
-// the exported images are this part of the drawing
+// the exported image is this part of the drawing
 const CROP = { x: 150, y: 140, width: 724, height: 1255 };
 
 type Props = {
@@ -27,7 +26,6 @@ type Props = {
 };
 
 export function BodyMap({ joints, selected, onSelect, stale }: Props) {
-  const { dark } = useDarkTheme();
   const byName = new Map(joints.map((joint) => [joint.name, joint]));
 
   return (
@@ -37,7 +35,7 @@ export function BodyMap({ joints, selected, onSelect, stale }: Props) {
       role="img"
       aria-label="Schéma robota NAO s teplotou kĺbov"
     >
-      <image href={dark ? naoDark : naoLight} {...CROP} />
+      <image href={nao} {...CROP} />
       {Object.entries(JOINT_LAYOUT).map(([name, [x, y]]) => {
         const joint = byName.get(name);
         const level = stale || !joint ? "unknown" : joint.level;
