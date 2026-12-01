@@ -20,6 +20,7 @@ export default defineConfig({
       "^/choreography/[^/?]+/run(?:\\?.*)?$": { target: "http://localhost:7000", changeOrigin: true },
       "^/run(?:/|$)": { target: "http://localhost:7000", changeOrigin: true },
       // robot: must be above "/voiceLines"
+      "/robot/status": { target: "http://localhost:5000", changeOrigin: true },
       "/voiceLines/applyVoiceLine": { target: "http://localhost:5000", changeOrigin: true },
       "/temperature": { target: "http://localhost:5000", changeOrigin: true },
       // exercise config service
