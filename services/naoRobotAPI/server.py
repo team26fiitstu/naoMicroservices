@@ -23,6 +23,7 @@ from robot_module_testing.test_api import test_api
 from robot.setting_pose.setting_pose_api import setting_pose_api
 from robot.voice_lines.voice_lines_api import voice_lines_api
 from robot.temperature.temperature_api import temperature_api
+from robot.status.status_api import status_api
 
 app = Flask(
     __name__,
@@ -36,6 +37,7 @@ app.register_blueprint(test_api, url_prefix="/tests")
 app.register_blueprint(setting_pose_api, url_prefix="/setting_pose")
 app.register_blueprint(voice_lines_api, url_prefix="/voiceLines")
 app.register_blueprint(temperature_api, url_prefix="/temperature")
+app.register_blueprint(status_api, url_prefix="/robot")
 
 # All robot-changing routes share one lock, including commands from translator,
 # voiceCommandAPI, and the direct robot API. Keep it through the NAOqi call.

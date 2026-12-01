@@ -16,7 +16,8 @@ The API listens on `http://localhost:5000`. The container uses Python 2.7 and th
 
 ## Endpoints
 
-- `GET /` — health check; returns `OK`.
+- `GET /` — health check; returns `OK`. It does not contact the robot.
+- `GET /robot/status` — read-only robot status, always `200`; see below.
 - `GET /tests/test` — run the robot movement demo.
 - `POST /setting_pose/setPose` — set 22 joint angles: `{"angles": [/* 22 numbers */]}`.
 - `POST /setting_pose/setPoseMediapipe` — send pose data in the request body.
@@ -68,3 +69,29 @@ Pose and speech commands need a reachable robot at `NAO_IP:NAO_PORT`. `setPoseMe
 | `current_a` | `Device/SubDeviceList/<Joint>/ElectricCurrent/Sensor/Value` |
 
 The web server (nginx in Docker and Kubernetes, and the Vite dev proxy) forwards `/temperature` and `/temperature/*` to this service. The log endpoints, their request body, the CSV and summary files are described in [docs/joint-temperature-logging.md](../../docs/joint-temperature-logging.md).
+
+## Robot status
+
+`GET /robot/status` only reads values; it never moves the robot and does not wait for robot commands in progress. Every value is read separately and is `null` when the robot does not provide it (Choregraphe's virtual robot lacks some modules). When NAOqi is unreachable, `connected` is `false` and `error` contains the reason.
+
+```json
+{
+  "connected": true,
+  "address": {"ip": "10.62.44.100", "port": 9561},
+  "error": null,
+  "name": "Nao",
+  "naoqi_version": "2.8.7.7",
+  "battery": {"charge_percent": 78, "charging": false},
+  "volume_percent": 60
+}
+```
+
+| Field | Source |
+| --- | --- |
+| `address` | `NAO_IP` and `NAO_PORT` this service connects to |
+| `name`, `naoqi_version` | `ALSystem.robotName()`, `ALSystem.systemVersion()` |
+| `battery.charge_percent` | `ALBattery.getBatteryCharge()`, or `Device/SubDeviceList/Battery/Charge/Sensor/Value` in `ALMemory` |
+| `battery.charging` | `Device/SubDeviceList/Battery/Current/Sensor/Value` above 0.05 A |
+| `volume_percent` | `ALAudioDevice.getOutputVolume()` |
+
+The address is the configured one, not an address reported by the robot: in the lab the robot is reached through a forwarded port (for example `9561`), which the robot itself does not know.

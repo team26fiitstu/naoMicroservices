@@ -55,6 +55,17 @@ class RobotRoutes(OfflineCase):
         robot._retired_token_order.clear()
         self.client = robot.app.test_client()
 
+    def test_status_is_not_blocked_by_robot_commands(self):
+        # Read-only status must answer while a long robot command holds the lock.
+        result = {}
+        with robot._robot_command_lock:
+            worker = threading.Thread(target=lambda: result.update(response=self.client.get("/robot/status")))
+            worker.start()
+            worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(result["response"].status_code, 200)
+        self.assertIn("connected", result["response"].json)
+
     def test_health_and_pose(self):
         self.assertEqual(self.client.get("/").status_code, 200)
         result = self.client.post("/setting_pose/setPose", json={"angles": [0.1] * 22})
