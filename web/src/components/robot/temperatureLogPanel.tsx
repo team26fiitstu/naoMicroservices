@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Circle, Download, Square } from "lucide-react";
+import { Circle, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirmDialog";
@@ -16,7 +16,9 @@ const MAX_LABEL_LENGTH = 64;
 const formatDuration = (seconds: number) => {
   const total = Math.max(0, Math.round(seconds));
   const minutes = Math.floor(total / 60);
-  return minutes ? `${minutes} min ${total % 60} s` : `${total} s`;
+  const rest = total % 60;
+  if (!minutes) return `${rest} s`;
+  return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
 };
 
 type Props = { robotConnected: boolean };
@@ -33,10 +35,7 @@ export function TemperatureLogPanel({ robotConnected }: Props) {
     <Card className="gap-4 p-(--layout-gap) lg:flex-1">
       <div>
         <p className="text-sm font-medium text-foreground">Záznam teplôt</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          Každú sekundu zapisuje teplotu, stav, polohu a prúd všetkých kĺbov. Spustite ho pred cvičením
-          a po ňom ho zastavte, súbor CSV a súhrn priložte k úlohe v Jire.
-        </p>
+        <p className="mt-0.5 text-xs text-muted-foreground">Údaje všetkých kĺbov každú sekundu do CSV</p>
       </div>
 
       {active ? (
@@ -53,7 +52,7 @@ export function TemperatureLogPanel({ robotConnected }: Props) {
             value={label}
             onChange={(event) => setLabel(event.target.value)}
             maxLength={MAX_LABEL_LENGTH}
-            placeholder="Scenár, napr. arms-up-hold"
+            placeholder="Názov, napr. arms-up-hold"
             aria-label="Názov záznamu"
             disabled={active === undefined}
           />
@@ -67,8 +66,7 @@ export function TemperatureLogPanel({ robotConnected }: Props) {
       <StatusAlert status={status} />
 
       {saved.length > 0 && (
-        <div className="flex flex-col gap-1 lg:flex-1">
-          <p className="text-xs font-medium text-muted-foreground">Uložené záznamy</p>
+        <div className="flex flex-col lg:flex-1">
           {/* narrow screens: 5 rows; wide screens: the list fills the panel down to the bottom of the
               joint table and is absolute, so its rows do not make the panel taller than the table */}
           <div className="relative lg:min-h-28 lg:flex-1">
@@ -95,7 +93,7 @@ export function TemperatureLogPanel({ robotConnected }: Props) {
         open={toDelete !== null}
         onOpenChange={(open) => { if (!open) setToDelete(null); }}
         title="Odstrániť záznam teplôt?"
-        description={`Záznam „${toDelete?.label ?? toDelete?.log_id}“ sa natrvalo odstráni zo servera spolu so súborom CSV a súhrnom. Ak ho potrebujete pre Jiru, najprv si ho stiahnite.`}
+        description={`„${toDelete?.label ?? toDelete?.log_id}“ sa natrvalo odstráni aj so súborom CSV a súhrnom.`}
         confirmLabel="Odstrániť"
         onConfirm={() => { if (toDelete) remove(toDelete.log_id); }}
       />
@@ -117,8 +115,8 @@ function ActiveLog({ info, busy, onStop }: { info: TemperatureLogInfo; busy: boo
       <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-destructive" />
       <div className="min-w-0 flex-1 text-xs">
         <p className="truncate font-medium text-foreground" title={info.log_id}>{info.label}</p>
-        <p className="text-muted-foreground tabular-nums">
-          {formatDuration(elapsed)} z {formatDuration(info.max_duration_s)}, potom sa zastaví sám
+        <p className="text-muted-foreground tabular-nums" title={`Po ${formatDuration(info.max_duration_s)} sa zastaví sám`}>
+          {formatDuration(elapsed)} / {formatDuration(info.max_duration_s)}
         </p>
       </div>
       <Button size="sm" variant="destructive" onClick={onStop} disabled={busy}>
@@ -132,18 +130,12 @@ function ActiveLog({ info, busy, onStop }: { info: TemperatureLogInfo; busy: boo
 function LogLinks({ logId, withSummary }: { logId: string; withSummary: boolean }) {
   return (
     <div className="flex shrink-0 gap-1">
-      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" asChild>
-        <a href={temperatureLogCsvUrl(logId)} download={`${logId}.csv`}>
-          <Download className="h-3.5 w-3.5" />
-          CSV
-        </a>
+      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" title="Stiahnuť CSV" asChild>
+        <a href={temperatureLogCsvUrl(logId)} download={`${logId}.csv`}>CSV</a>
       </Button>
       {withSummary && (
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" asChild>
-          <a href={temperatureLogSummaryUrl(logId)} download={`${logId}.summary.json`}>
-            <Download className="h-3.5 w-3.5" />
-            Súhrn
-          </a>
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" title="Stiahnuť súhrn" asChild>
+          <a href={temperatureLogSummaryUrl(logId)} download={`${logId}.summary.json`}>Súhrn</a>
         </Button>
       )}
     </div>
