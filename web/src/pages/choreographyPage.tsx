@@ -47,6 +47,16 @@ function ChoreographyView({ id }: { id: string }) {
     if (state) navigate(`/exercises/${state.exercise_id}`);
   };
 
+  const requestRemoveState = (stateId: string) => {
+    if (run || stateId === graph?.initial_state) return;
+    setToRemove(graph?.states.find((state) => state.id === stateId) ?? null);
+  };
+
+  const removeTransition = (transitionId: string) => {
+    choreography.removeTransition(transitionId);
+    setSelection(null);
+  };
+
   return (
     <Page
       title="Choreografia"
@@ -128,6 +138,8 @@ function ChoreographyView({ id }: { id: string }) {
                 }}
                 onMove={choreography.moveState}
                 onBendsChange={choreography.setTransitionBends}
+                onRemoveTransition={connection || toRemove ? undefined : removeTransition}
+                onRequestRemoveState={connection || toRemove ? undefined : requestRemoveState}
                 onOpen={openExercise}
                 run={run}
                 onSignal={control.signal}
@@ -143,15 +155,12 @@ function ChoreographyView({ id }: { id: string }) {
                 exercises={exerciseById}
                 onRename={choreography.renameState}
                 onRenameTransition={choreography.renameTransition}
-                onRemoveTransition={(transitionId) => {
-                  choreography.removeTransition(transitionId);
-                  setSelection(null);
-                }}
+                onRemoveTransition={removeTransition}
                 onOpen={openExercise}
                 onSetInitial={choreography.setInitialState}
                 onChangeExercise={choreography.changeExercise}
                 onDuplicate={choreography.duplicateState}
-                onRemove={(stateId) => setToRemove(graph.states.find((s) => s.id === stateId) ?? null)}
+                onRemove={requestRemoveState}
               />
             )}
           </div>

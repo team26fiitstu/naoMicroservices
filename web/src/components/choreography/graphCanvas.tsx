@@ -11,6 +11,7 @@ import type { ExerciseSummary } from "@/lib/exercises";
 const nodeTypes = { state: StateNode };
 const edgeTypes = { transition: TransitionEdge };
 const MIN_ZOOM = 0.05;
+const DELETE_KEYS = ["Delete", "Backspace"];
 
 type Props = {
   graph: Choreography;
@@ -18,6 +19,8 @@ type Props = {
   selection: GraphSelection;
   onSelect: (selection: GraphSelection) => void;
   onConnect: (from: string, to: string) => void;
+  onRequestRemoveState?: (id: string) => void;
+  onRemoveTransition?: (id: string) => void;
   onBendsChange: (id: string, bends: BendPoint[]) => void;
   onMove: (stateId: string, x: number, y: number) => void;
   onOpen: (stateId: string) => void;
@@ -28,7 +31,7 @@ type Props = {
 };
 
 // graph on React Flow, positions saved when drag ends
-export function GraphCanvas({ graph, exercises, selection, onSelect, onConnect, onBendsChange, onMove, onOpen, run, onSignal, onGoto }: Props) {
+export function GraphCanvas({ graph, exercises, selection, onSelect, onConnect, onRequestRemoveState, onRemoveTransition, onBendsChange, onMove, onOpen, run, onSignal, onGoto }: Props) {
   // only parts graph draws, so polled run without changes does not rebuild nodes and edges
   const runState = run?.state_id;
   const runStatus = run?.status;
@@ -42,6 +45,7 @@ export function GraphCanvas({ graph, exercises, selection, onSelect, onConnect, 
     setNodes(graph.states.map((s) => ({
       id: s.id,
       type: "state",
+      deletable: s.id !== graph.initial_state,
       position: { x: s.x, y: s.y },
       data: {
         label: s.label,
@@ -171,7 +175,16 @@ export function GraphCanvas({ graph, exercises, selection, onSelect, onConnect, 
         elementsSelectable={!run}
         nodesConnectable={!run}
         onConnect={({ source, target }) => { if (!run) onConnect(source, target); }}
-        deleteKeyCode={null}
+        deleteKeyCode={!run && onRemoveTransition ? DELETE_KEYS : null}
+        onBeforeDelete={async ({ nodes: selectedNodes, edges: selectedEdges }) => {
+          if (!run && selection?.kind === "state" && selectedNodes.some((node) => node.id === selection.id)) {
+            onRequestRemoveState?.(selection.id);
+          } else if (!run && selection?.kind === "transition" && selectedEdges.some((edge) => edge.id === selection.id)) {
+            onRemoveTransition?.(selection.id);
+          }
+          // Keep the controlled graph intact until the editor handles the removal.
+          return false;
+        }}
         zoomOnDoubleClick={false}
         minZoom={MIN_ZOOM}
         maxZoom={2}

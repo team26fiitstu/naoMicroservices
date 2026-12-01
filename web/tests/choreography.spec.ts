@@ -192,6 +192,8 @@ test("locks graph editing during a run and sends a signal when an outgoing edge 
 
   await page.getByRole("button", { name: "Spustiť" }).click();
   await expect(page.getByRole("button", { name: "Zastaviť" })).toBeVisible();
+  await page.keyboard.press("Delete");
+  await expect(edge(page, "t1")).toHaveCount(1);
   await expect(node(page, "a").locator(".source")).not.toHaveClass(/\bconnectable\b/);
   await selectEdge(page, "t1");
   await expect.poll(() => signal).toEqual({ transition_id: "t1" });
@@ -250,7 +252,7 @@ test("saves sharp bends in segment order, restores them on reload, and rolls bac
   await expect(page.getByText(/Uloženie zlyhalo/)).toBeVisible();
   await expect.poll(() => server.graph.transitions[0]).toMatchObject({ bend_points: saved });
 
-  await point(1).dblclick();
+  await point(1).click({ button: "right" });
   await expect.poll(savedPoints).toEqual([first]);
   await point(1).press("Delete");
   await expect.poll(savedPoints).toEqual([]);
@@ -393,4 +395,66 @@ test("drags the chosen segment and centers the label at half the full path", asy
     const labelBounds = document.querySelector('[data-transition-label][title="Vpred"]')!.getBoundingClientRect();
     return Math.hypot(center.x - labelBounds.x - labelBounds.width / 2, center.y - labelBounds.y - labelBounds.height / 2);
   })).toBeLessThan(1);
+});
+
+
+test("deletes only the selected transition with Delete or Backspace", async ({ page }) => {
+  const server = await openGraph(page);
+  await node(page, "a").click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(node(page, "a")).toBeVisible();
+  expect(server.saves).toBe(0);
+
+  await page.getByText("Vpred", { exact: true }).click();
+  const rename = page.getByRole("textbox", { name: "Názov prechodu" });
+  await rename.focus();
+  await rename.press("Backspace");
+  await expect(rename).toHaveValue("Vpre");
+  await rename.press("Escape");
+  expect(server.saves).toBe(0);
+
+  await page.getByText("Vpred", { exact: true }).click();
+  await page.keyboard.press("Delete");
+  await expect(edge(page, "t1")).toHaveCount(0);
+  await expect.poll(() => server.graph.transitions.map(({ id }) => id)).toEqual(["t2", "t3"]);
+
+  await page.getByText("Späť", { exact: true }).click();
+  await page.keyboard.press("Backspace");
+  await expect(edge(page, "t2")).toHaveCount(0);
+  await expect.poll(() => server.graph.transitions.map(({ id }) => id)).toEqual(["t3"]);
+  expect(server.graph.states).toEqual(initialGraph.states);
+  expect(server.saves).toBe(2);
+
+  await page.reload();
+  await expect(edge(page, "t3")).toHaveCount(1);
+  await expect(edge(page, "t1")).toHaveCount(0);
+  await expect(edge(page, "t2")).toHaveCount(0);
+});
+
+
+test("Delete and Backspace open state removal confirmation and preserve the initial state", async ({ page }) => {
+  const server = await openGraph(page);
+  const dialog = page.getByRole("alertdialog");
+  await node(page, "a").click();
+  await page.keyboard.press("Backspace");
+  await expect(dialog).toHaveCount(0);
+
+  await node(page, "b").click();
+  await page.keyboard.press("Delete");
+  await expect(dialog).toBeVisible();
+  await expect(node(page, "b")).toBeVisible();
+  expect(server.saves).toBe(0);
+  await dialog.getByRole("button", { name: "Zrušiť" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await node(page, "b").click();
+  await page.keyboard.press("Backspace");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Odstrániť", exact: true }).click();
+  await expect(node(page, "b")).toHaveCount(0);
+  await expect.poll(() => server.graph.states).toEqual([initialGraph.states[0]]);
+  expect(server.graph.transitions).toEqual([]);
+  expect(server.graph.initial_state).toBe("a");
+  expect(server.saves).toBe(1);
 });

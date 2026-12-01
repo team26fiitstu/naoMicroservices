@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { BaseEdge, EdgeLabelRenderer, useInternalNode, useNodes, useReactFlow, useStore, type Edge, type EdgeProps, type InternalNode } from "@xyflow/react";
 import type { BendPoint } from "@/lib/choreography";
 import { cn } from "@/lib/utils";
@@ -61,6 +61,7 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
   const automatic = bends.length
     ? endpointBends(start, end, bends, sourceBox, targetBox)
     : { outgoing: routeCorners(segments), incoming: [] };
+  const allBends = [...automatic.outgoing, ...bends, ...automatic.incoming];
   const automaticHandles = [
     ...automatic.outgoing.map((point, index) => ({ point, index })),
     ...automatic.incoming.map((point, index) => ({
@@ -96,7 +97,15 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
     index,
     points: [...points.slice(0, index), point, ...points.slice(index)],
   });
-  const removeBend = (index: number) => saveBends(bends.filter((_, i) => i !== index));
+  const removeBend = (index: number, points = bends) => saveBends(points.filter((_, i) => i !== index));
+  const removeBendFromEvent = (event: MouseEvent | KeyboardEvent, index: number, points = bends) => {
+    event.preventDefault();
+    event.stopPropagation();
+    removeBend(index, points);
+  };
+  const removeBendFromKey = (event: KeyboardEvent, index: number, points = bends) => {
+    if (event.key === "Delete" || event.key === "Backspace") removeBendFromEvent(event, index, points);
+  };
   const beginDrag = (event: PointerEvent<Element>, index: number, points: Point[], captureOnControls = false) => {
     if (event.button !== 0 || !event.isPrimary || !controls.current) return;
     event.stopPropagation();
@@ -237,13 +246,15 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
                 key={index}
                 type="button"
                 aria-label={`Automatický bod ohybu ${handleIndex + 1}`}
-                title="Potiahnutím posuniete bod ohybu"
+                title="Potiahnutím bod posuniete. Pravým kliknutím ho odstránite."
                 data-transition-automatic-bend
                 data-transition-bend-preview={preview ? "" : undefined}
                 disabled={preview !== null}
                 className="nodrag nopan pointer-events-auto absolute size-3 cursor-grab rounded-full border border-info bg-card disabled:pointer-events-none"
                 style={{ transform: `translate(-50%, -50%) translate(${point.x}px, ${point.y}px) scale(${labelScale})`, touchAction: "none", zIndex: 2 }}
-                onPointerDown={(event) => beginDrag(event, index, [...automatic.outgoing, ...bends, ...automatic.incoming], true)}
+                onPointerDown={(event) => beginDrag(event, index, allBends, true)}
+                onContextMenu={(event) => removeBendFromEvent(event, index, allBends)}
+                onKeyDown={(event) => removeBendFromKey(event, index, allBends)}
               />
             ))}
             {bends.map((point, index) => (
@@ -251,19 +262,15 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
                 key={index}
                 type="button"
                 aria-label={`Bod ohybu ${index + 1}`}
-                title="Potiahnutím posuniete bod. Dvojklikom ho odstránite."
+                title="Potiahnutím bod posuniete. Pravým kliknutím ho odstránite."
                 data-transition-bend
                 className="nodrag nopan pointer-events-auto absolute size-3 cursor-grab rounded-full border-2 border-info bg-card"
                 style={{ transform: `translate(-50%, -50%) translate(${point.x}px, ${point.y}px) scale(${labelScale})`, touchAction: "none", zIndex: 2 }}
                 onPointerDown={(event) => beginDrag(event, index, bends)}
                 onClick={(event) => event.stopPropagation()}
-                onDoubleClick={(event) => { event.stopPropagation(); removeBend(index); }}
-                onKeyDown={(event) => {
-                  if (event.key !== "Delete" && event.key !== "Backspace") return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  removeBend(index);
-                }}
+                onDoubleClick={(event) => removeBendFromEvent(event, index)}
+                onContextMenu={(event) => removeBendFromEvent(event, index)}
+                onKeyDown={(event) => removeBendFromKey(event, index)}
               />
             ))}
           </div>
