@@ -22,9 +22,17 @@ export function useTemperatureLog() {
   const { status, show } = useStatus(6000);
   // bumped by start and stop, poll answers started before them are outdated
   const version = useRef(0);
+  // the last list request failed, the next poll loads the list again
+  const listFailed = useRef(false);
 
-  const refreshLogs = useCallback(() => {
-    listTemperatureLogs().then(setLogs).catch(() => {/* list stays as it was */});
+  const refreshLogs = useCallback(async () => {
+    try {
+      setLogs(await listTemperatureLogs());
+      listFailed.current = false;
+    } catch {
+      // list stays as it was until a later request succeeds
+      listFailed.current = true;
+    }
   }, []);
 
   usePolling(async () => {
@@ -35,6 +43,7 @@ export function useTemperatureLog() {
     } catch {
       // naoRobotAPI unreachable, keep the last known state
     }
+    if (listFailed.current) await refreshLogs();
   }, POLL_MS);
 
   // list refreshed whenever a log starts or ends, also when it ended elsewhere
