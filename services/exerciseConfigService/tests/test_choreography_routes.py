@@ -326,10 +326,50 @@ class ChoreographyRoutes(OfflineCase):
         exercise_a = self.create_exercise("Pohyb 1")
         exercise_b = self.create_exercise("Pohyb 2")
         doc = self.make_doc(exercise_a, exercise_b)
-        doc["transitions"].append({"id": "t2", "from": "s1", "to": "s1", "label": "Retry"})
+        doc["transitions"] = [{"id": "t1", "from": "s1", "to": "s1", "label": "Retry"}]
 
         result = self.client.post("/choreography/create", json=doc)
         self.assertEqual(result.status_code, 201)
+
+    def test_one_outgoing_transition_per_state(self):
+        exercise_a = self.create_exercise("Pohyb 1")
+        exercise_b = self.create_exercise("Pohyb 2")
+        doc = self.make_doc(exercise_a, exercise_b)
+        created = self.client.post("/choreography/create", json=doc).json
+        url = f"/choreography/{created['id']}"
+
+        for target in ("s1", "s2"):
+            with self.subTest(target=target):
+                extra = {"id": "extra", "from": "s1", "to": target, "label": "Extra"}
+                branching = {**doc, "transitions": [*doc["transitions"], extra]}
+                for response in (
+                    self.client.post("/choreography/create", json=branching),
+                    self.client.put(url, json=branching),
+                ):
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn("state 's1' may have at most one outgoing transition", response.json["errors"])
+        self.assertEqual(self.client.get(url).json["transitions"], doc["transitions"])
+
+        incoming = {"id": "loop", "from": "s2", "to": "s2", "label": "Retry"}
+        allowed = {**doc, "transitions": [*doc["transitions"], incoming]}
+        self.assertEqual(self.client.put(url, json=allowed).status_code, 200)
+
+    def test_legacy_outgoing_transitions_can_be_removed_incrementally(self):
+        exercise_a = self.create_exercise("Pohyb 1")
+        exercise_b = self.create_exercise("Pohyb 2")
+        doc = self.make_doc(exercise_a, exercise_b)
+        created = self.client.post("/choreography/create", json=doc).json
+        url = f"/choreography/{created['id']}"
+        legacy = [*doc["transitions"],
+                  {"id": "loop", "from": "s1", "to": "s1", "label": "Retry"},
+                  {"id": "parallel", "from": "s1", "to": "s2", "label": "Repeat"}]
+        path = choreography.choreography_path(created["id"])
+        Path(path).write_text(json.dumps({**created, "transitions": legacy}))
+
+        reduced = {**doc, "transitions": legacy[:2]}
+        self.assertEqual(self.client.put(url, json=reduced).status_code, 200)
+        self.assertEqual(self.client.put(url, json={**doc, "transitions": legacy}).status_code, 400)
+        self.assertEqual(self.client.put(url, json=doc).status_code, 200)
 
     def test_same_exercise_in_several_states_is_allowed(self):
         # each state has its own id, so one exercise can be repeated, e.g. rest between exercises

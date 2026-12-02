@@ -142,6 +142,7 @@ function ChoreographyView({ id }: { id: string }) {
                     const id = choreography.addTransition(from, to);
                     if (id) setSelection({ kind: "transition", id });
                   }}
+                  onConnectionError={(message) => showStatus("error", message)}
                   onMove={choreography.moveState}
                   onReconnect={choreography.reconnectTransition}
                   onSetInitial={choreography.setInitialState}

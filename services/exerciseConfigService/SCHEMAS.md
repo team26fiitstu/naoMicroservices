@@ -81,7 +81,10 @@ State fields:
 Transition fields:
 
 - `id`: non-empty transition ID.
-- `from` and `to`: state IDs in this graph.
+- `from` and `to`: state IDs in this graph. Each state can have at most one
+  outgoing transition, including a self-transition. Multiple incoming
+  transitions are allowed. Existing graphs with several outgoing transitions
+  can retain or remove those transitions when edited.
 - `label`: non-blank transition label. On read, a legacy whitespace-only label
   is replaced by the transition ID so the graph can still be edited.
 - `bend_points` (optional): ordered editor coordinates from source to target.

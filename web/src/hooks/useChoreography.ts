@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getChoreography, moveBendPoints, newState, newTransition, saveChoreography, type BendPoint, type Choreography } from "@/lib/choreography";
+import { getChoreography, moveBendPoints, newState, newTransition, OUTGOING_TRANSITION_LIMIT, saveChoreography, type BendPoint, type Choreography } from "@/lib/choreography";
 import { exerciseDisplayName } from "@/lib/exerciseName";
 import { listExercises, type ExerciseRef, type ExerciseSummary } from "@/lib/exercises";
 import { failureText } from "@/lib/errors";
@@ -142,6 +142,10 @@ export function useChoreography(id: string) {
   const addTransition = (from: string, to: string) => {
     const current = latest.current;
     if (!current?.states.some((state) => state.id === from) || !current.states.some((state) => state.id === to)) return null;
+    if (current.transitions.some((transition) => transition.from === from)) {
+      showStatus("error", OUTGOING_TRANSITION_LIMIT);
+      return null;
+    }
     const transition = newTransition(current.transitions, from, to);
     void update((g) => ({ ...g, transitions: [...g.transitions, transition] }));
     return transition.id;
@@ -160,7 +164,16 @@ export function useChoreography(id: string) {
       if (!g.states.some((state) => state.id === from) || !g.states.some((state) => state.id === to)) return g;
       const transition = g.transitions.find(({ id }) => id === transitionId);
       if (!transition || (transition.from === from && transition.to === to)) return g;
-      return { ...g, transitions: g.transitions.map((item) => item.id === transitionId ? { ...item, from, to } : item) };
+      if (transition.from !== from && g.transitions.some((item) => item.from === from)) {
+        showStatus("error", OUTGOING_TRANSITION_LIMIT);
+        return g;
+      }
+      return {
+        ...g,
+        transitions: g.transitions.map((item) => item.id === transitionId
+          ? { ...item, from, to, bend_points: [] }
+          : item),
+      };
     });
 
   const setTransitionBends = (transitionId: string, bends: BendPoint[]) =>

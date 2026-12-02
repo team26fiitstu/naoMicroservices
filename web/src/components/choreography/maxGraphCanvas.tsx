@@ -11,7 +11,7 @@ import { Maximize, Minus, Plus } from "lucide-react";
 import { EXERCISE_SOURCES } from "@/components/exercise/exerciseSources";
 import type { ExerciseSource, ExerciseSummary } from "@/lib/exercises";
 import { Button } from "@/components/ui/button";
-import type { BendPoint, Choreography, GraphSelection } from "@/lib/choreography";
+import { OUTGOING_TRANSITION_LIMIT, type BendPoint, type Choreography, type GraphSelection } from "@/lib/choreography";
 import type { RunSnapshot } from "@/lib/choreographyRun";
 import { resolveWaypoint, routeTransition } from "./transitionRouting";
 
@@ -89,22 +89,44 @@ class TransitionHandler extends EdgeHandler {
     return new EllipseShape(new Rectangle(0, 0, size, size), "var(--card)", "var(--info)", index == null ? 1 : 2);
   }
 
+  private hasSourcePort() {
+    return selectionForCell(this.state.cell.getTerminal(true))?.kind === "state";
+  }
+
   private canInsertOnSegment(index: number) {
     const from = this.abspoints[index];
     const to = this.abspoints[index + 1];
-    return !!from && !!to && Math.hypot(to.x - from.x, to.y - from.y) >= MIN_INSERT_SEGMENT_LENGTH;
+    const minimum = index === 0 && this.hasSourcePort()
+      ? Math.max(MIN_INSERT_SEGMENT_LENGTH, 2 * (PORT_RADIUS * this.state.view.scale + 7))
+      : MIN_INSERT_SEGMENT_LENGTH;
+    return !!from && !!to && Math.hypot(to.x - from.x, to.y - from.y) >= minimum;
   }
 
   override getHandleForEvent(event: InternalMouseEvent) {
+    const mouse = event.getEvent();
+    const anchor = this.abspoints[0];
+    // Shift moves the source of the selected transition. A regular drag from the port changes its target.
+    if (mouse.shiftKey && mouse.button === 0 && this.hasSourcePort() &&
+      anchor && Math.hypot(anchor.x - event.getGraphX(), anchor.y - event.getGraphY()) <=
+        Math.max(8, PORT_RADIUS * this.state.view.scale)) {
+      return 0;
+    }
     const index = super.getHandleForEvent(event);
     return index != null && index <= InternalEvent.VIRTUAL_HANDLE &&
       !this.canInsertOnSegment(InternalEvent.VIRTUAL_HANDLE - index) ? null : index;
   }
 
+  private setHandleVisibility(node: Element & ElementCSSInlineStyle, visible: boolean) {
+    node.style.visibility = visible ? "visible" : "hidden";
+    node.classList.toggle("choreography-hidden-handle", !visible);
+  }
+
   override redrawHandles() {
     super.redrawHandles();
+    const origin = this.bends[0]?.node;
+    if (this.hasSourcePort() && origin) this.setHandleVisibility(origin, false);
     for (const [i, handle] of (this.virtualBends ?? []).entries()) {
-      handle.node.style.visibility = this.canInsertOnSegment(i) ? "visible" : "hidden";
+      this.setHandleVisibility(handle.node, this.canInsertOnSegment(i));
     }
   }
 
@@ -120,9 +142,26 @@ class TransitionHandler extends EdgeHandler {
       const manual = indices.includes(i);
       const turn = before && point && after &&
         Math.abs((point.x - before.x) * (after.y - point.y) - (point.y - before.y) * (after.x - point.x)) > 1;
+      const source = this.abspoints[0];
+      const overlapsPort = this.hasSourcePort() && source && point &&
+        Math.hypot(point.x - source.x, point.y - source.y) < PORT_RADIUS * this.state.view.scale + 8;
+      const visible = (manual || turn) && !overlapsPort;
       shape.strokeWidth = manual ? 2 : 1.5;
-      shape.node.style.visibility = manual || turn ? "visible" : "hidden";
-      if (manual || turn) shape.redraw();
+      this.setHandleVisibility(shape.node, !!visible);
+      if (visible) shape.redraw();
+    }
+  }
+
+  override updatePreviewState(
+    edgeState: CellState, point: Point, terminal: CellState | null, event: InternalMouseEvent, outline = false,
+  ) {
+    super.updatePreviewState(edgeState, point, terminal, event, outline);
+    const source = this.state.getVisibleTerminalState(true);
+    if (this.isTarget && source && this.hasSourcePort()) {
+      edgeState.absolutePoints = [
+        new Point(source.x + source.width, source.y + source.height / 2),
+        edgeState.absolutePoints.at(-1) ?? point,
+      ];
     }
   }
 
@@ -154,6 +193,7 @@ class TransitionHandler extends EdgeHandler {
       return;
     }
     super.mouseDown(sender, event);
+    if (this.index === 0 && this.hasSourcePort()) this.snapPoint = null;
   }
 
   override removePoint(state: CellState, index: number) {
@@ -225,6 +265,7 @@ type Props = {
   editable: boolean;
   onSelect: (selection: GraphSelection) => void;
   onConnect: (from: string, to: string) => void;
+  onConnectionError: (message: string) => void;
   onRequestRemoveState?: (id: string) => void;
   onRemoveTransition?: (id: string) => void;
   onBendsChange: (id: string, bends: BendPoint[]) => void;
@@ -362,6 +403,16 @@ export default function MaxGraphCanvas(props: Props) {
     const validTarget = graph.isValidTarget.bind(graph);
     graph.isValidSource = (cell) => (cell?.getId() === START || selectionForCell(cell)?.kind === "state") && validSource(cell);
     graph.isValidTarget = (cell) => selectionForCell(cell)?.kind === "state" && validTarget(cell);
+    const nativeValidation = graph.getEdgeValidationError.bind(graph);
+    graph.getEdgeValidationError = (edge, source, target) => {
+      const error = nativeValidation(edge, source, target);
+      if (error !== null || !edge || !source || !target || selectionForCell(source)?.kind !== "state" ||
+        edge.getTerminal(true) === source) return error;
+      return source.getEdges(false, true, true).some((other) => selectionForCell(other)?.kind === "transition")
+        ? OUTGOING_TRANSITION_LIMIT
+        : null;
+    };
+    graph.validationAlert = (message) => current.current.onConnectionError(message);
     const disconnectable = graph.isCellDisconnectable.bind(graph);
     graph.isCellDisconnectable = (cell, terminal, source) =>
       !(source && cell.getId() === START_EDGE) && disconnectable(cell, terminal, source);
@@ -424,8 +475,14 @@ export default function MaxGraphCanvas(props: Props) {
         const from = selectionForCell(edge.getTerminal(true));
         const to = selectionForCell(edge.getTerminal(false));
         graph.removeCells([edge]);
-        if (current.current.editable && from?.kind === "state" && to?.kind === "state") {
-          current.current.onConnect(from.id, to.id);
+        const active = current.current;
+        if (!active.editable || from?.kind !== "state" || to?.kind !== "state") return;
+        const existing = active.graph.transitions.find((transition) => transition.from === from.id);
+        if (existing) {
+          if (existing.to !== to.id) active.onReconnect(existing.id, from.id, to.id);
+          graph.setSelectionCell(model.getCell(edgeKey(existing.id)));
+        } else {
+          active.onConnect(from.id, to.id);
         }
       });
     }

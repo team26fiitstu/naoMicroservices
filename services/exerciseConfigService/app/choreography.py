@@ -168,7 +168,7 @@ def _schema_errors(doc, validator=CHOREOGRAPHY_VALIDATOR) -> list:
     ]
 
 
-def validate_choreography(doc) -> list:
+def validate_choreography(doc, previous=None) -> list:
     """
     Validate the graph body and its exercise references.
     Returns human-readable errors; empty list means valid.
@@ -209,12 +209,19 @@ def validate_choreography(doc) -> list:
     if initial_state not in state_ids:
         errors.append(f"initial_state '{initial_state}' must be one of the graph's state IDs")
 
+    # Existing branching graphs can be edited and cleaned up without dropping data.
+    previous_sources = {
+        transition["id"]: transition["from"]
+        for transition in (previous or {}).get("transitions", [])
+    }
+    transitions_by_source = {}
     transition_ids = set()
     for transition in graph["transitions"]:
         transition_id = transition["id"]
         if transition_id in transition_ids:
             errors.append(f"duplicate transition ID '{transition_id}'")
         transition_ids.add(transition_id)
+        transitions_by_source.setdefault(transition["from"], []).append(transition_id)
 
         if transition["from"] not in state_ids:
             errors.append(f"transition '{transition_id}' from must reference a state ID in this graph")
@@ -224,6 +231,10 @@ def validate_choreography(doc) -> list:
         for point_index, point in enumerate(transition.get("bend_points", [])):
             if not all(_is_finite_number(point[axis]) for axis in ("x", "y")):
                 errors.append(f"transition '{transition_id}' bend_points[{point_index}] must have finite x and y coordinates")
+
+    for source, ids in transitions_by_source.items():
+        if len(ids) > 1 and any(previous_sources.get(transition_id) != source for transition_id in ids):
+            errors.append(f"state '{source}' may have at most one outgoing transition")
 
     return errors
 

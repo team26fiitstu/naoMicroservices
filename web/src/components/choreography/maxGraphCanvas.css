@@ -10,3 +10,7 @@
 [data-maxgraph-canvas] .choreography-hover-outline * {
   pointer-events: none;
 }
+
+[data-maxgraph-canvas] .choreography-hidden-handle * {
+  pointer-events: none;
+}

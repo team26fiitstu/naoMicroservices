@@ -21,6 +21,8 @@ export function moveBendPoints(points: BendPoint[], from: BendPoint, to: BendPoi
   });
 }
 
+export const OUTGOING_TRANSITION_LIMIT = "Stav môže mať najviac jeden odchádzajúci prechod.";
+
 type Transition = { id: string; from: string; to: string; label: string; bend_points?: BendPoint[] };
 
 export type Choreography = {

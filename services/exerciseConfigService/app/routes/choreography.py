@@ -63,7 +63,7 @@ def put(choreography_id):
     if doc is None:
         return jsonify({"error": "JSON body required"}), 400
 
-    errors = validate_choreography(doc)
+    errors = validate_choreography(doc, previous=get_choreography(choreography_id))
     if errors:
         return jsonify({"error": "invalid choreography", "errors": errors}), 400
 

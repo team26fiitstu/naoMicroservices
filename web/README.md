@@ -39,11 +39,14 @@ npm run build
 The choreography editor uses maxGraph.
 
 - Drag the circle at the right edge of a state onto a destination to create
-  a transition. Rename it in the inspector. A state can also transition to itself.
+  a transition or move its existing outgoing transition to a new destination.
+  Rename it in the inspector. The transition can also point back to its source.
 - Zoom at the pointer with the mouse wheel or a trackpad pinch.
 - Transitions without saved bend points route automatically around states.
   Select an arrow and drag an outlined handle to add a bend, or drag an
-  endpoint to connect the arrow to another state.
+  target endpoint to connect the arrow to another state. Hold Shift and drag
+  from the source connector to reconnect the selected arrow's source.
+  Changing an endpoint resets manual bends and routes the transition automatically.
 - Drag the round Start marker to position it. Its position is saved in this
   browser. Drag the tip of its arrow to another state or change the initial
   state in the inspector.
