@@ -13,7 +13,7 @@ const edgeTypes = { transition: TransitionEdge };
 const MIN_ZOOM = 0.05;
 const DELETE_KEYS = ["Delete", "Backspace"];
 
-type Props = {
+export type GraphCanvasProps = {
   graph: Choreography;
   exercises: Map<string, ExerciseSummary>;
   selection: GraphSelection;
@@ -33,7 +33,7 @@ type Props = {
 };
 
 // graph on React Flow, positions saved when drag ends
-export function GraphCanvas({ graph, exercises, selection, editable, onRouteError, onSelect, onConnect, onRequestRemoveState, onRemoveTransition, onBendsChange, onMove, onOpen, run, onSignal, onGoto }: Props) {
+export function GraphCanvas({ graph, exercises, selection, editable, onRouteError, onSelect, onConnect, onRequestRemoveState, onRemoveTransition, onBendsChange, onMove, onOpen, run, onSignal, onGoto }: GraphCanvasProps) {
   // only parts graph draws, so polled run without changes does not rebuild nodes and edges
   const runState = run?.state_id;
   const runStatus = run?.status;

@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Dialog } from "radix-ui";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Loader2, MousePointerClick, Move, Play, Plus, Square, Workflow } from "lucide-react";
 import { Page } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
@@ -13,13 +13,15 @@ import { Input } from "@/components/ui/input";
 import { NameInput } from "@/components/ui/nameInput";
 import { StatusAlert } from "@/components/ui/statusAlert";
 import { AddStatePanel } from "@/components/choreography/addStatePanel";
-import { GraphCanvas } from "@/components/choreography/graphCanvas";
 import { GraphInspector } from "@/components/choreography/graphInspector";
 import { RunPanel } from "@/components/choreography/runPanel";
 import { useChoreography } from "@/hooks/useChoreography";
 import { useChoreographyRun } from "@/hooks/useChoreographyRun";
 import { stateLabel, type ChoreographyState, type GraphSelection } from "@/lib/choreography";
 import { failureText } from "@/lib/errors";
+
+const ReactFlowCanvas = lazy(() => import("@/components/choreography/graphCanvas").then(({ GraphCanvas }) => ({ default: GraphCanvas })));
+const MaxGraphCanvas = lazy(() => import("@/components/choreography/maxGraphCanvas"));
 
 // keyed by id, so selection and panels start fresh for each choreography
 export default function ChoreographyPage() {
@@ -29,6 +31,7 @@ export default function ChoreographyPage() {
 
 function ChoreographyView({ id }: { id: string }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const choreography = useChoreography(id);
   const { graph, exercises, loading, failed, recoveryFailed, unsaved, showStatus } = choreography;
   const control = useChoreographyRun(id, showStatus);
@@ -58,6 +61,8 @@ function ChoreographyView({ id }: { id: string }) {
     choreography.removeTransition(transitionId);
     setSelection(null);
   };
+
+  const Canvas = params.get("editor") === "reactflow" ? ReactFlowCanvas : MaxGraphCanvas;
 
   return (
     <Page
@@ -133,31 +138,33 @@ function ChoreographyView({ id }: { id: string }) {
             <Badge variant="secondary" className="tabular-nums">{graph.states.length}</Badge>
             <p className="ml-2 flex items-center gap-1 text-xs text-muted-foreground">
               {run ? <MousePointerClick className="h-3.5 w-3.5" /> : <Move className="h-3.5 w-3.5" />}
-              {run ? "Zelený prechod pošle signál, klik na stav ho nastaví bez vykonania" : "Stavy presúvajte ťahaním. Prechod vytvorte potiahnutím z pravého bodu na ľavý."}
+              {run ? "Zelený prechod pošle signál, klik na stav ho nastaví bez vykonania" : "Stavy presúvajte ťahaním. Prechod vytvorte potiahnutím z pravého bodu na cieľový stav."}
             </p>
           </div>
           <div className="grid grid-cols-1 gap-(--layout-gap) fill-screen:flex-1 lg:grid-cols-[1fr_280px]">
             <Card className="overflow-hidden p-0">
-              <GraphCanvas
-                graph={graph}
-                exercises={exerciseById}
-                selection={selection}
-                editable={editable}
-                onRouteError={() => showStatus("error", "Prechod nesmie prechádzať cez stav.")}
-                onSelect={setSelection}
-                onConnect={(from, to) => {
-                  setTransitionLabel("");
-                  setConnection({ from, to });
-                }}
-                onMove={choreography.moveState}
-                onBendsChange={choreography.setTransitionBends}
-                onRemoveTransition={connection || toRemove ? undefined : removeTransition}
-                onRequestRemoveState={connection || toRemove ? undefined : requestRemoveState}
-                onOpen={openExercise}
-                run={run}
-                onSignal={control.signal}
-                onGoto={control.goto}
-              />
+              <Suspense fallback={<LoadingState text="Načítavam graf…" />}>
+                <Canvas
+                  graph={graph}
+                  exercises={exerciseById}
+                  selection={selection}
+                  editable={editable}
+                  onRouteError={() => showStatus("error", "Prechod nesmie prechádzať cez stav.")}
+                  onSelect={setSelection}
+                  onConnect={(from, to) => {
+                    setTransitionLabel("");
+                    setConnection({ from, to });
+                  }}
+                  onMove={choreography.moveState}
+                  onBendsChange={choreography.setTransitionBends}
+                  onRemoveTransition={connection || toRemove ? undefined : removeTransition}
+                  onRequestRemoveState={connection || toRemove ? undefined : requestRemoveState}
+                  onOpen={openExercise}
+                  run={run}
+                  onSignal={control.signal}
+                  onGoto={control.goto}
+                />
+              </Suspense>
             </Card>
             {run ? (
               <RunPanel graph={graph} run={run} sending={control.sending} onSignal={control.signal} />

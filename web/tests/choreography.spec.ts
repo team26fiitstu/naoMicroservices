@@ -16,7 +16,7 @@ const initialGraph = {
   ],
 };
 
-async function openGraph(page: Page) {
+async function openGraph(page: Page, editor: "maxgraph" | "reactflow" = "reactflow") {
   const server = { graph: structuredClone(initialGraph), saves: 0, failNext: false, omitBends: false };
   await page.route("**/run/current", (route) => route.fulfill({ json: null }));
   await page.route("**/exercise/list", (route) => route.fulfill({ json: [] }));
@@ -38,7 +38,12 @@ async function openGraph(page: Page) {
     }
     await route.fulfill({ json: server.graph });
   });
-  await page.goto("/choreographies/test-graph");
+  await page.goto(editor === "reactflow" ? "/choreographies/test-graph?editor=reactflow" : "/choreographies/test-graph");
+  if (editor === "maxgraph") {
+    await expect(page.locator("[data-maxgraph-canvas]").getByText("Oddych", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Prispôsobiť graf" }).click();
+    return server;
+  }
   await expect(node(page, "a")).toBeVisible();
   await expect(edge(page, "t1")).toHaveCount(1);
   // Finish fitting the measured graph before capturing pointer coordinates.
@@ -547,4 +552,134 @@ test("does not signal a displayed transition whose destination differs from the 
   const unexpected = page.waitForRequest("**/run/stale-run/signal", { timeout: 500 }).catch(() => null);
   await page.locator('[data-transition-label][title="Vpred"]').click();
   expect(await unexpected).toBeNull();
+});
+
+test("uses maxGraph by default and saves a dragged state and a state deletion", async ({ page }) => {
+  const server = await openGraph(page, "maxgraph");
+  const canvas = page.locator("[data-maxgraph-canvas]");
+  const state = canvas.getByText("Oddych", { exact: true });
+  const point = (await state.boundingBox())!;
+  const x = point.x + point.width / 2;
+  const y = point.y + point.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 25, y + 80, { steps: 10 });
+  await expect.poll(async () => (await state.boundingBox())!.y).toBeGreaterThan(point.y + 55);
+  expect(server.saves).toBe(0);
+  await page.mouse.up();
+  await expect.poll(() => server.graph.states[1].y).toBeGreaterThan(50);
+  await state.click();
+  await expect(page.getByRole("textbox", { name: "Názov stavu" })).toHaveValue("Oddych");
+  await page.keyboard.press("Backspace");
+  const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "Odstrániť", exact: true }).click();
+  await expect.poll(() => server.graph.states.length).toBe(1);
+  expect(server.graph.transitions).toEqual([]);
+  await page.reload();
+  await expect(canvas.getByText("Oddych", { exact: true })).toHaveCount(0);
+});
+
+test("creates a named transition from maxGraph's connection handle", async ({ page }) => {
+  const server = await openGraph(page, "maxgraph");
+  const canvas = page.locator("[data-maxgraph-canvas]");
+  const source = canvas.getByText(/Rozcvička/);
+  const target = canvas.getByText("Oddych", { exact: true });
+  await source.hover();
+  const handle = canvas.locator('svg image, img').first();
+  await expect(handle).toBeVisible();
+  const start = (await handle.boundingBox())!;
+  const end = (await target.boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 14 });
+  await page.mouse.up();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Názov prechodu" }).fill("Spojenie maxGraph");
+  await dialog.getByRole("button", { name: "Pridať", exact: true }).click();
+  await expect.poll(() => server.graph.transitions.at(-1)).toMatchObject({
+    from: "a", to: "b", label: "Spojenie maxGraph",
+  });
+  await canvas.getByText("Spojenie maxGraph", { exact: true }).click();
+  const rename = page.getByRole("textbox", { name: "Názov prechodu" });
+  await rename.fill("Premenovaný prechod");
+  await rename.press("Enter");
+  await expect.poll(() => server.graph.transitions.at(-1)?.label).toBe("Premenovaný prechod");
+  await page.reload();
+  await canvas.getByText("Premenovaný prechod", { exact: true }).click();
+  await page.keyboard.press("Delete");
+  await expect.poll(() => server.graph.transitions).toEqual(initialGraph.transitions);
+});
+
+test("persists a bend dragged from a maxGraph segment and removes it by right click", async ({ page }) => {
+  const server = await openGraph(page, "maxgraph");
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+  page.on("requestfailed", (request) => errors.push(request.url()));
+  const canvas = page.locator("[data-maxgraph-canvas]");
+  const label = canvas.getByText("Vpred", { exact: true });
+  await label.click();
+  const box = (await label.boundingBox())!;
+  const x = box.x - 26;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 34, { steps: 10 });
+  await page.mouse.up();
+  const bends = () => (server.graph.transitions[0] as { bend_points?: unknown[] }).bend_points;
+  await expect.poll(bends).toHaveLength(1);
+  const saved = structuredClone(bends());
+  await page.reload();
+  await label.click();
+  const point = canvas.locator("ellipse").filter({ visible: true });
+  const centers = await point.evaluateAll((elements) => elements.map((element) => {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  }));
+  expect(bends()).toEqual(saved);
+  // The actual bend is the lowest selected handle. The virtual handles sit at segment midpoints.
+  const bend = centers.sort((a, b) => b.y - a.y)[0];
+  expect(bend).toBeDefined();
+  await page.mouse.click(bend.x, bend.y, { button: "right" });
+  await expect.poll(() => bends()?.length ?? 0).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("keeps the maxGraph editor read-only during a run and signals the active transition", async ({ page }) => {
+  const server = await openGraph(page, "maxgraph");
+  const run = {
+    run_id: "max-run", choreography_id: "test-graph", state_id: "a", status: "waiting",
+    outgoing_transitions: [initialGraph.transitions[0]], error: null,
+  };
+  await page.route("**/choreography/test-graph/run", (route) => route.fulfill({ json: run }));
+  await page.route("**/run/max-run", (route) => route.fulfill({ json: run }));
+  await page.route("**/run/max-run/signal", (route) => route.fulfill({ json: run }));
+  await page.getByRole("button", { name: "Spustiť" }).click();
+  await expect(page.getByRole("button", { name: "Zastaviť" })).toBeVisible();
+  const canvas = page.locator("[data-maxgraph-canvas]");
+  await canvas.focus();
+  await page.keyboard.press("Backspace");
+  await expect(canvas.getByText("Zopakovať", { exact: true })).toBeVisible();
+  const signal = page.waitForRequest("**/run/max-run/signal");
+  await canvas.getByText("Vpred", { exact: true }).click();
+  expect((await signal).postDataJSON()).toEqual({ transition_id: "t1" });
+  await expect(page.getByRole("textbox", { name: "Názov prechodu" })).toHaveCount(0);
+  expect(server.saves).toBe(0);
+});
+
+test("changes the initial state in maxGraph and restores it after a failed save", async ({ page }) => {
+  const server = await openGraph(page, "maxgraph");
+  const canvas = page.locator("[data-maxgraph-canvas]");
+  await canvas.getByText("Oddych", { exact: true }).click();
+  await page.getByRole("button", { name: "Nastaviť ako počiatočný" }).click();
+  await expect.poll(() => server.graph.initial_state).toBe("b");
+  await expect(canvas.getByText(/⌂.*Oddych/)).toBeVisible();
+
+  server.failNext = true;
+  await canvas.getByText("Rozcvička", { exact: true }).click();
+  await page.getByRole("button", { name: "Nastaviť ako počiatočný" }).click();
+  await expect(page.getByText(/Test save failure/)).toBeVisible();
+  await expect(canvas.getByText(/⌂.*Oddych/)).toBeVisible();
+  expect(server.graph.initial_state).toBe("b");
 });
