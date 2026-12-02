@@ -20,13 +20,6 @@ npm run build
 
 `build` also runs the TypeScript check.
 
-```sh
-npx playwright install chromium --only-shell
-npm test
-```
-
-The browser tests start their own Vite server and stub the backend.
-
 ## Environment
 
 - `VITE_API_BASE`: backend URL, empty means same origin.
@@ -43,17 +36,21 @@ The browser tests start their own Vite server and stub the backend.
 
 ## Choreography editor
 
-The choreography page uses maxGraph by default. Append `?editor=reactflow` to a
-choreography page URL to open the previous editor with the same graph.
+The choreography editor uses maxGraph.
 
-- Hover over a state and drag its right connector to a destination, then name
-  the transition. A state can also transition to itself.
-- Select a transition and drag a segment to add a bend. Drag a bend to move it,
-  or right-click it to remove it. Select a state or transition and press
-  Delete or Backspace to remove it. Choose a different initial state in the
-  inspector before removing the current initial state, marked with a house.
+- Drag the circle at the right edge of a state onto a destination to create
+  a transition. Rename it in the inspector. A state can also transition to itself.
+- Zoom at the pointer with the mouse wheel or a trackpad pinch.
+- Transitions without saved bend points route automatically around states.
+  Select an arrow and drag an outlined handle to add a bend, or drag an
+  endpoint to connect the arrow to another state.
+- Drag the round Start marker to position it. Its position is saved in this
+  browser. Drag the tip of its arrow to another state or change the initial
+  state in the inspector.
+- Select a state or transition and press Delete or Backspace to remove it.
+  Choose a different initial state before removing the current one.
 - During a run, the graph is read-only. When the run is waiting, click an
   available transition or another state to advance.
 
-Both editors save positions and bend points through the same choreography API.
+The editor saves positions and bend points through the choreography API.
 maxGraph is distributed under [Apache License 2.0](public/licenses/maxgraph-LICENSE.txt).

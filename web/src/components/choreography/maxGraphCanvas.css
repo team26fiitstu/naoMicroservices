@@ -1,0 +1,12 @@
+[data-maxgraph-canvas] ellipse[fill="var(--choreography-port-fill, transparent)"] {
+  cursor: crosshair;
+}
+
+[data-maxgraph-canvas] ellipse[fill="var(--choreography-port-fill, transparent)"]:hover {
+  --choreography-port-fill: var(--info);
+}
+
+[data-maxgraph-canvas] .choreography-hover-outline,
+[data-maxgraph-canvas] .choreography-hover-outline * {
+  pointer-events: none;
+}

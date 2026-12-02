@@ -96,7 +96,6 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
             <Trash2 className="h-3.5 w-3.5" />
             Odstrániť z choreografie
           </Button>
-          {!initial && <p className="text-xs text-muted-foreground">Vybraný stav odstránite aj klávesom Delete alebo Backspace.</p>}
           {initial && <p id="initial-state-removal" className="text-xs text-muted-foreground">Pred odstránením nastavte iný stav ako počiatočný.</p>}
         </div>
       </Card>
@@ -112,9 +111,6 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
           <ArrowRight className="h-3.5 w-3.5" />
           {stateLabel(graph, transition.to)}
         </p>
-        <p className="text-xs text-muted-foreground">
-          Potiahnutím čiary pridáte bod ohybu. Bod odstránite pravým kliknutím, vybraný prechod klávesom Delete alebo Backspace.
-        </p>
         <Button size="sm" variant="ghost" onClick={() => onRemoveTransition(transition.id)} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
           <Trash2 className="h-3.5 w-3.5" />
           Odstrániť prechod
@@ -123,9 +119,5 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
     );
   }
 
-  return (
-    <Card className="p-(--layout-gap) text-xs leading-relaxed text-muted-foreground">
-      Kliknite na stav alebo prechod pre detail. Dvojklik na stav otvorí jeho cvičenie.
-    </Card>
-  );
+  return null;
 }

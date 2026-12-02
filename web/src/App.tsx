@@ -7,7 +7,7 @@ import VoicePage from "@/pages/voicePage";
 import { SideNav } from "@/components/layout/sideNav";
 import { BottomNav } from "@/components/layout/bottomNav";
 
-// graph pages bring React Flow, loaded only when opened
+// graph pages bring maxGraph, loaded only when opened
 const ChoreographiesPage = lazy(() => import("@/pages/choreographiesPage"));
 const ChoreographyPage = lazy(() => import("@/pages/choreographyPage"));
 
