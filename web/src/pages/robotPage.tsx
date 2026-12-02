@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/ui/emptyState";
 import { LoadingState } from "@/components/ui/loadingState";
 import { useCurrentRun } from "@/hooks/useCurrentRun";
 import { POLL_MS, useRobotTemperatures, type Connection } from "@/hooks/useRobotTemperatures";
-import { useRobotStatus } from "@/hooks/useRobotStatus";
+import { useRobotStatus, type StatusResult } from "@/hooks/useRobotStatus";
 import { stateLabel } from "@/lib/choreography";
 import { HOT_C, LEVELS, MIN_BATTERY_PERCENT, sortJoints, WARM_C, type RobotStatus } from "@/lib/robot";
 import { cn } from "@/lib/utils";
@@ -32,12 +32,14 @@ const CONNECTION: Record<Connection, CardState> = {
   },
 };
 
-// card with robot data: while the robot is not connected, the last known value in grey or "–" without one
-function robotCard(connection: Connection, card: CardState | null): CardState {
-  if (connection === "loading") return LOADING;
-  if (connection === "connected") return card ?? { value: "–", hint: "Bez údajov" };
-  return card
-    ? { ...card, hint: "Posledná známa hodnota", muted: true, details: card.details ?? card.hint }
+// card with data of /robot/status: current only while both the temperature polling and the last status
+// request reach the robot; otherwise the last known value in grey, or "–" without one
+function robotCard(connection: Connection, status: StatusResult, card: CardState | null): CardState {
+  if (connection === "loading" || (connection === "connected" && status === "loading")) return LOADING;
+  if (connection === "connected" && status === "current") return card ?? { value: "–", hint: "Bez údajov" };
+  if (card) return { ...card, hint: "Posledná známa hodnota", muted: true, details: card.details ?? card.hint };
+  return connection === "connected"
+    ? { value: "–", hint: "Údaje sa nedajú načítať", details: "Požiadavka /robot/status zlyhala" }
     : { value: "–", hint: NOT_CONNECTED };
 }
 
@@ -107,9 +109,9 @@ export default function RobotPage() {
       details: connectionBase.details ? `${connectionBase.details} (${address})` : `Adresa robota ${address}`,
     }),
   };
-  const robotInfo = robotCard(connection, robotInfoCard(robotStatus.lastConnected));
-  const battery = robotCard(connection, batteryCard(robotStatus.lastConnected));
-  const volume = robotCard(connection, volumeCard(robotStatus.lastConnected));
+  const robotInfo = robotCard(connection, robotStatus.result, robotInfoCard(robotStatus.lastConnected));
+  const battery = robotCard(connection, robotStatus.result, batteryCard(robotStatus.lastConnected));
+  const volume = robotCard(connection, robotStatus.result, volumeCard(robotStatus.lastConnected));
   const runCard: CardState = run === undefined
     ? { value: "–", hint: "Stav nie je známy", details: "Služba translatorapi neodpovedá" }
     : run === null
