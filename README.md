@@ -117,12 +117,15 @@ With the services running, start a choreography from an interactive terminal:
 python3 scripts/choreography_keyboard.py <choreography-id>
 ```
 
-The program starts the run through the translator API. When the current state is
-waiting for a signal, press `1`–`9` to send the corresponding transition from the
-API's outgoing-transition list; `0` selects the tenth transition. Press `q` to
-stop the run. The program only displays transitions supplied by the API and
-sends the selected transition ID back to it. To use a non-default API address,
-pass `--api-url http://host:7000` or set `TRANSLATOR_API_URL`.
+The program loads state labels from the choreography API and starts the run
+through the translator API. When the current state is waiting for a signal,
+press `1`–`9` to send the corresponding transition from the API's
+outgoing-transition list; `0` selects the tenth transition. Press `q` to stop
+the run. If an API request fails during the run, the program tries to send a
+stop signal and reports if it cannot confirm the run was stopped. To use
+non-default API addresses, pass `--api-url http://host:7000` and
+`--choreography-api-url http://host:7001`, or set `TRANSLATOR_API_URL` and
+`CHOREOGRAPHY_API_URL`.
 
 All HTTP calls between services go through a shared retry helper: a temporarily unavailable peer is retried `HTTP_RETRY_MAX_ATTEMPTS` times with an exponentially growing delay. When every attempt fails, a clear error is logged and returned to the caller (typically as `502` with the failure detail).
 

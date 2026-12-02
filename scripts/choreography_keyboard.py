@@ -94,8 +94,25 @@ def read_key(timeout):
         termios.tcsetattr(descriptor, termios.TCSADRAIN, previous)
 
 
-def describe_snapshot(snapshot):
-    print(f"\nState: {snapshot.get('state_id')} ({snapshot.get('status')})")
+def load_state_labels(client, choreography_id):
+    graph = client.request("GET", f"/choreography/{choreography_id}")
+    states = graph.get("states")
+    if not isinstance(states, list):
+        raise ApiError("Choreography API response did not contain a state list")
+
+    labels = {}
+    for state in states:
+        if (not isinstance(state, dict) or not isinstance(state.get("id"), str)
+                or not isinstance(state.get("label"), str)):
+            raise ApiError("Choreography API response contained an invalid state")
+        labels[state["id"]] = state["label"]
+    return labels
+
+
+def describe_snapshot(snapshot, state_labels):
+    state_id = snapshot.get("state_id")
+    state_label = state_labels.get(state_id, state_id)
+    print(f"\nState: {state_label} [{state_id}] ({snapshot.get('status')})")
     transitions = snapshot.get("outgoing_transitions", [])
     if snapshot.get("status") != "waiting":
         print("Wait for the current state to finish.")
@@ -104,16 +121,19 @@ def describe_snapshot(snapshot):
         print("No outgoing transitions. Press q to stop.")
         return
     for key, transition in zip(KEYS, transitions):
-        print(f"  {key}: {transition.get('label', transition['id'])} -> {transition['to']}")
+        target = transition["to"]
+        target_label = state_labels.get(target, target)
+        print(f"  {key}: {transition.get('label', transition['id'])} -> {target_label} [{target}]")
     if len(transitions) > len(KEYS):
         print(f"  Only the first {len(KEYS)} transitions are assigned to number keys.")
     print("Press q to stop.")
 
 
-def run(choreography_id, api_url):
+def run(choreography_id, api_url, choreography_api_url):
     if not sys.stdin.isatty():
         raise ApiError("Run this program in an interactive terminal")
 
+    state_labels = load_state_labels(ApiClient(choreography_api_url), choreography_id)
     client = ApiClient(api_url)
     snapshot = client.request("POST", f"/choreography/{choreography_id}/run")
     run_id = snapshot.get("run_id")
@@ -124,27 +144,29 @@ def run(choreography_id, api_url):
     print("Use the number keys shown for transitions; press q to stop.")
     last_view = None
     last_refresh = 0.0
+    stop_requested = False
     try:
         while True:
             if time.monotonic() - last_refresh >= 0.5:
                 snapshot = client.request("GET", f"/run/{run_id}")
                 last_refresh = time.monotonic()
+            if snapshot.get("status") == "stopped":
+                print("Run stopped.")
+                return 0
             view = (
                 snapshot.get("state_id"),
                 snapshot.get("status"),
                 tuple(item.get("id") for item in snapshot.get("outgoing_transitions", [])),
             )
             if view != last_view:
-                describe_snapshot(snapshot)
+                describe_snapshot(snapshot, state_labels)
                 last_view = view
-            if snapshot.get("status") == "stopped":
-                print("Run stopped.")
-                return 0
 
             key = read_key(0.1)
             if key is None:
                 continue
             if key.lower() == "q" or key == "\x03":
+                stop_requested = True
                 snapshot = client.request("POST", f"/run/{run_id}/stop")
                 print("Stop signal sent.")
                 continue
@@ -167,9 +189,37 @@ def run(choreography_id, api_url):
                 )
                 print(f"Sent transition: {transition.get('label', transition['id'])}")
     except KeyboardInterrupt:
-        client.request("POST", f"/run/{run_id}/stop")
-        print("\nStop signal sent.")
+        if stop_requested:
+            print("\nStop was already requested.")
+        else:
+            try:
+                client.request("POST", f"/run/{run_id}/stop")
+                print("\nStop signal sent.")
+            except ApiError as stop_error:
+                print(
+                    f"\nWarning: could not stop run {run_id}: {stop_error}. "
+                    "The run may still be active.",
+                    file=sys.stderr,
+                )
         return 130
+    except ApiError:
+        if stop_requested:
+            print(
+                f"Warning: could not confirm stop for run {run_id}; "
+                "the run may still be active.",
+                file=sys.stderr,
+            )
+        else:
+            try:
+                client.request("POST", f"/run/{run_id}/stop")
+                print(f"API request failed; sent a stop signal for run {run_id}.", file=sys.stderr)
+            except ApiError as stop_error:
+                print(
+                    f"Warning: could not stop run {run_id}: {stop_error}. "
+                    "The run may still be active.",
+                    file=sys.stderr,
+                )
+        raise
 
 
 def main():
@@ -180,9 +230,14 @@ def main():
         default=os.environ.get("TRANSLATOR_API_URL", "http://localhost:7000"),
         help="translator API base URL (default: %(default)s)",
     )
+    parser.add_argument(
+        "--choreography-api-url",
+        default=os.environ.get("CHOREOGRAPHY_API_URL", "http://localhost:7001"),
+        help="choreography API base URL (default: %(default)s)",
+    )
     args = parser.parse_args()
     try:
-        return run(args.choreography_id, args.api_url)
+        return run(args.choreography_id, args.api_url, args.choreography_api_url)
     except ApiError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
