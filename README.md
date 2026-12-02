@@ -88,6 +88,9 @@ Copy the root `.env.example` to `.env` and edit only that file. Nested `.env` fi
 | `TAG` | Docker image tag | `latest` |
 | `EXERCISES_HOST_DIR` | Exercise directory on the host | `./exercises` |
 | `TEMPERATURE_LOG_HOST_DIR` | Joint temperature log directory on the host | `./logs/temperature` |
+| `LLM_API_KEY` | Backend LLM provider key; empty disables AI features | empty |
+| `LLM_API_BASE` | Backend LLM provider base URL | `https://litellm.blockfinlab.xyz` |
+| `LLM_MODEL` | Backend LLM model | `gpt-5.4-fiit` |
 | `HTTP_RETRY_MAX_ATTEMPTS` | Total attempts for inter-service HTTP calls | `3` |
 | `HTTP_RETRY_BACKOFF_SECONDS` | Initial delay between retries | `1` |
 | `HTTP_RETRY_BACKOFF_FACTOR` | Backoff multiplier after each attempt | `2` |
@@ -95,6 +98,8 @@ Copy the root `.env.example` to `.env` and edit only that file. Nested `.env` fi
 | `HTTP_RETRY_STATUS_CODES` | HTTP statuses that trigger a retry (comma-separated) | `429,500,502,503,504` |
 
 Compose and Python service entry points read the root `.env` automatically; existing process variables take precedence. Without Docker, NAO API maps `host.docker.internal` to `127.0.0.1` for Choregraphe.
+
+LLM voice parsing, exercise descriptions and calorie estimates use `voiceCommandAPI`. Set `LLM_API_KEY` in the root `.env` and recreate that service to enable them; the same prebuilt web image works with or without AI. Remove any old LLM settings from `web/.env` and configure the backend instead. Without the key, voice commands retain keyword matching. In Kubernetes, provide `LLM_API_KEY` in the optional `voicecommandapi-llm` Secret; set `LLM_API_BASE` and `LLM_MODEL` on the deployment to override their defaults.
 
 Shared Python modules live in `services/common/` (currently `http_retry.py`). The Docker builds of `translatorapi`, `voicecommandapi`, and `exercise-config-service` copy them from the named build context `common` into each image. When running a service directly without Docker, add `services/common` to `PYTHONPATH`:
 

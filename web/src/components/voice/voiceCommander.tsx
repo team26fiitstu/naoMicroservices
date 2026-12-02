@@ -10,17 +10,7 @@ import { api } from "@/lib/api";
 import { robotCommandFailureText } from "@/lib/errors";
 import { useSpeechRecognition, SPEECH_UNSUPPORTED } from "@/hooks/useSpeechRecognition";
 import { TranscriptBlock } from "@/components/voice/transcriptBlock";
-import { askLlm, LLM_AVAILABLE } from "@/lib/llm";
-
-const ALL_COMMANDS = Object.keys(POSE_LABELS);
-
-async function interpretWithGPT(transcript: string): Promise<string[]> {
-  const { commands } = await askLlm<{ commands: string[] }>(
-    `You are a voice command parser for a NAO robot. The user speaks pose names (possibly in Slovak or with speech recognition errors). Map what they said to one or more of these exact command keys: ${ALL_COMMANDS.join(", ")}. Return ONLY a JSON object: {"commands": ["key1", "key2", ...]}. If nothing matches, return {"commands": []}. Preserve the order the user mentioned them.`,
-    transcript,
-  );
-  return Array.isArray(commands) ? commands.filter((c) => ALL_COMMANDS.includes(c)) : [];
-}
+import { interpretVoiceCommands } from "@/lib/llm";
 
 type QueueItem = {
   id: string;
@@ -29,7 +19,7 @@ type QueueItem = {
   error?: string;
 };
 
-export function VoiceCommander() {
+export function VoiceCommander({ onAiAvailable }: { onAiAvailable: (available: boolean) => void }) {
   const [detected, setDetected] = useState<string[]>([]);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -37,16 +27,14 @@ export function VoiceCommander() {
 
   const interpret = async (text: string) => {
     if (!text) return;
-    if (!LLM_AVAILABLE) {
-      setDetected(findPoses(text));
-      return;
-    }
     setIsInterpreting(true);
     try {
-      const cmds = await interpretWithGPT(text);
-      setDetected(cmds.length ? cmds : findPoses(text));
+      const { commands } = await interpretVoiceCommands(text);
+      onAiAvailable(true);
+      setDetected(commands.length ? commands : findPoses(text));
     } catch {
       setDetected(findPoses(text));
+      onAiAvailable(false);
     } finally {
       setIsInterpreting(false);
     }

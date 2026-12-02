@@ -1,4 +1,4 @@
-import { askLlm, LLM_AVAILABLE } from "@/lib/llm";
+import { interpretEditCommand } from "@/lib/llm";
 import { findPoses, type PoseCommand } from "@/lib/poses";
 import { wordPattern } from "@/lib/text";
 
@@ -31,36 +31,19 @@ function parseLocally(transcript: string, poses: PoseCommand[], frameCount: numb
   return { pose, frame, side };
 }
 
-async function parseWithLlm(transcript: string, poses: PoseCommand[], frameCount: number): Promise<EditCommand> {
-  const poseList = poses.map((p) => p.name).join(", ");
-  const cmd = await askLlm<{ pose: string | null; frame: number | null; side: "before" | "after" | null }>(
-    `You are a voice command parser for an exercise frame editor. The user speaks Slovak (or mixed Slovak/English). They have ${frameCount} frames numbered 1 to ${frameCount}.
-
-Valid pose keys: [${poseList}].
-Slovak→key hints: drep→crouch, úklon→bow, zamávaj/zamávajte→wave, stoj→stand, sed/sadni→sit, ruky hore→hands_up, t póza/t-póza/tpóza/tipos/depóza/te póza/tpose→t_pose, ukáž vpravo→point_right, ukáž vľavo→point_left.
-Slovak side words: pred/pred snímkou→"before", po/za/po snímke→"after".
-
-Return ONLY a JSON object with these fields:
-- "pose": one of the valid keys above, or null if you cannot identify the pose
-- "frame": integer 1–${frameCount}, or null if not mentioned
-- "side": "before" or "after", or null if not mentioned
-
-No other text, only JSON.`,
-    transcript,
-  );
-  if (!cmd.frame || !cmd.side) throw new Error("no frame/side");
+async function parseWithLlm(transcript: string, poses: PoseCommand[], frameCount: number): Promise<EditCommand | null> {
+  const cmd = await interpretEditCommand(transcript, frameCount);
+  if (!cmd.frame || !cmd.side) return null;
   const pose = cmd.pose && poses.some((p) => p.name === cmd.pose) ? cmd.pose : null;
-  return { pose, frame: Number(cmd.frame), side: cmd.side === "before" ? "before" : "after" };
+  return { pose, frame: cmd.frame, side: cmd.side };
 }
 
-// LLM when available, keyword fallback on failure, null when nothing recognised
-export async function parseEditCommand(transcript: string, poses: PoseCommand[], frameCount: number): Promise<EditCommand | null> {
-  if (LLM_AVAILABLE) {
-    try {
-      return await parseWithLlm(transcript, poses, frameCount);
-    } catch {
-      // keyword fallback below
-    }
+// Request success determines AI availability; recognition determines keyword fallback.
+export async function parseEditCommand(transcript: string, poses: PoseCommand[], frameCount: number): Promise<{ command: EditCommand | null; aiAvailable: boolean }> {
+  try {
+    const command = await parseWithLlm(transcript, poses, frameCount);
+    return { command: command ?? parseLocally(transcript, poses, frameCount), aiAvailable: true };
+  } catch {
+    return { command: parseLocally(transcript, poses, frameCount), aiAvailable: false };
   }
-  return parseLocally(transcript, poses, frameCount);
 }

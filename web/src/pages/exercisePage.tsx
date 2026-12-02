@@ -10,6 +10,7 @@ import { ExerciseInfo } from "@/components/exercise/exerciseInfo";
 import { FrameList } from "@/components/exercise/frameList";
 import { VoiceEditPanel } from "@/components/exercise/voiceEditPanel";
 import { useExerciseEditor } from "@/hooks/useExerciseEditor";
+import { useAiMode } from "@/hooks/useAiMode";
 
 // keyed by id, so frames and panels start fresh for each exercise
 export default function ExercisePage() {
@@ -21,6 +22,7 @@ export default function ExercisePage() {
 // saved exercise: frame editing, voice poses and run on robot
 function ExerciseView({ id, created }: { id: string; created: boolean }) {
   const editor = useExerciseEditor(id, created);
+  const { aiAvailable, setAiAvailable } = useAiMode();
   // flag cleared from history, so reload and return do not show it again
   const navigate = useNavigate();
   useEffect(() => {
@@ -57,6 +59,8 @@ function ExerciseView({ id, created }: { id: string; created: boolean }) {
         <VoiceEditPanel
           poses={editor.poses}
           frameCount={frames.length}
+          aiAvailable={aiAvailable}
+          onAiAvailable={setAiAvailable}
           onInsert={editor.insertPose}
           onClose={() => setVoiceEditOpen(false)}
         />
