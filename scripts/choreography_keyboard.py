@@ -88,8 +88,8 @@ def read_key(timeout):
     previous = termios.tcgetattr(descriptor)
     try:
         tty.setraw(descriptor)
-        readable, _, _ = select.select([sys.stdin], [], [], timeout)
-        return sys.stdin.read(1) if readable else None
+        readable, _, _ = select.select([descriptor], [], [], timeout)
+        return os.read(descriptor, 1).decode() if readable else None
     finally:
         termios.tcsetattr(descriptor, termios.TCSADRAIN, previous)
 
@@ -114,9 +114,6 @@ def describe_snapshot(snapshot, state_labels):
     state_label = state_labels.get(state_id, state_id)
     print(f"\nState: {state_label} [{state_id}] ({snapshot.get('status')})")
     transitions = snapshot.get("outgoing_transitions", [])
-    if snapshot.get("status") != "waiting":
-        print("Wait for the current state to finish.")
-        return
     if not transitions:
         print("No outgoing transitions. Press q to stop.")
         return
@@ -127,6 +124,16 @@ def describe_snapshot(snapshot, state_labels):
     if len(transitions) > len(KEYS):
         print(f"  Only the first {len(KEYS)} transitions are assigned to number keys.")
     print("Press q to stop.")
+
+
+def request_during_run(client, method, path, payload=None):
+    try:
+        if payload is None:
+            return client.request(method, path)
+        return client.request(method, path, payload)
+    except ApiError as error:
+        print(f"API error: {error}", file=sys.stderr)
+        return None
 
 
 def run(choreography_id, api_url, choreography_api_url):
@@ -144,15 +151,13 @@ def run(choreography_id, api_url, choreography_api_url):
     print("Use the number keys shown for transitions; press q to stop.")
     last_view = None
     last_refresh = 0.0
-    stop_requested = False
     try:
         while True:
             if time.monotonic() - last_refresh >= 0.5:
-                snapshot = client.request("GET", f"/run/{run_id}")
+                refreshed = request_during_run(client, "GET", f"/run/{run_id}")
                 last_refresh = time.monotonic()
-            if snapshot.get("status") == "stopped":
-                print("Run stopped.")
-                return 0
+                if refreshed is not None:
+                    snapshot = refreshed
             view = (
                 snapshot.get("state_id"),
                 snapshot.get("status"),
@@ -166,60 +171,40 @@ def run(choreography_id, api_url, choreography_api_url):
             if key is None:
                 continue
             if key.lower() == "q" or key == "\x03":
-                stop_requested = True
-                snapshot = client.request("POST", f"/run/{run_id}/stop")
-                print("Stop signal sent.")
+                stopped = request_during_run(client, "POST", f"/run/{run_id}/stop")
+                if stopped is not None:
+                    print("Stop signal sent.")
+                    return 0
                 continue
             if key not in KEYS:
                 continue
 
             # Refresh before selecting so a key always refers to the current state's
             # transitions, even if playback finished since the last display update.
-            snapshot = client.request("GET", f"/run/{run_id}")
+            refreshed = request_during_run(client, "GET", f"/run/{run_id}")
+            if refreshed is None:
+                continue
+            snapshot = refreshed
             transition = transition_for_key(snapshot, key)
-            if snapshot.get("status") != "waiting":
-                print("The run is not waiting for a transition.")
-            elif transition is None:
+            if transition is None:
                 print(f"No transition is assigned to key {key} in this state.")
             else:
-                snapshot = client.request(
+                result = request_during_run(
+                    client,
                     "POST",
                     f"/run/{run_id}/signal",
                     {"transition_id": transition["id"]},
                 )
-                print(f"Sent transition: {transition.get('label', transition['id'])}")
+                if result is not None:
+                    snapshot = result
+                    print(f"Sent transition: {transition.get('label', transition['id'])}")
     except KeyboardInterrupt:
-        if stop_requested:
-            print("\nStop was already requested.")
+        print()
+        if request_during_run(client, "POST", f"/run/{run_id}/stop") is not None:
+            print("Stop signal sent.")
         else:
-            try:
-                client.request("POST", f"/run/{run_id}/stop")
-                print("\nStop signal sent.")
-            except ApiError as stop_error:
-                print(
-                    f"\nWarning: could not stop run {run_id}: {stop_error}. "
-                    "The run may still be active.",
-                    file=sys.stderr,
-                )
+            print("Could not confirm stop; the run may still be active.", file=sys.stderr)
         return 130
-    except ApiError:
-        if stop_requested:
-            print(
-                f"Warning: could not confirm stop for run {run_id}; "
-                "the run may still be active.",
-                file=sys.stderr,
-            )
-        else:
-            try:
-                client.request("POST", f"/run/{run_id}/stop")
-                print(f"API request failed; sent a stop signal for run {run_id}.", file=sys.stderr)
-            except ApiError as stop_error:
-                print(
-                    f"Warning: could not stop run {run_id}: {stop_error}. "
-                    "The run may still be active.",
-                    file=sys.stderr,
-                )
-        raise
 
 
 def main():
