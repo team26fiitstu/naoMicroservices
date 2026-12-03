@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Loader2, MousePointerClick, Move, Play, Plus, Square, Workflow } from "lucide-react";
 import { Page } from "@/components/layout/page";
@@ -42,6 +42,52 @@ function ChoreographyView({ id }: { id: string }) {
     const state = graph?.states.find((s) => s.id === stateId);
     if (state) navigate(`/exercises/${state.exercise_id}`);
   };
+
+  const addTransition = (from: string, to: string) => {
+    const transitionId = choreography.addTransition(from, to);
+    if (transitionId) setSelection({ kind: "transition", id: transitionId, created: true });
+  };
+
+  const removeTransition = (transitionId: string) => {
+    choreography.removeTransition(transitionId);
+    setSelection(null);
+  };
+
+  // state removed after confirmation, initial one stays
+  const requestRemoveState = (stateId: string) => {
+    if (stateId !== graph?.initial_state) setToRemove(graph?.states.find((s) => s.id === stateId) ?? null);
+  };
+
+  // selection on whole page: click outside graph and side panel or escape clears it, delete key removes selected item
+  const workspace = useRef<HTMLDivElement>(null);
+  const removeSelected = useEffectEvent(() => {
+    if (selection?.kind === "transition") removeTransition(selection.id);
+    else if (selection) requestRemoveState(selection.id);
+  });
+  useEffect(() => {
+    if (!selection || run) return;
+    // open dropdown or dialog owns clicks and keys, click outside it only closes it
+    const overlayOpen = () => !!document.querySelector("[data-radix-popper-content-wrapper], [role=dialog], [role=alertdialog]");
+    const onPointerDown = (e: PointerEvent) => {
+      if (!workspace.current?.contains(e.target as Node) && !overlayOpen()) setSelection(null);
+    };
+    // escape clears selection, delete or backspace removes selected item, fields keep their own keys, shortcuts with modifiers left to browser
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || overlayOpen() || (e.target as Element).closest("input, textarea, select, [contenteditable=true]")) return;
+      if (e.key === "Escape") {
+        setSelection(null);
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        removeSelected();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [selection, run]);
 
   return (
     <Page
@@ -106,16 +152,17 @@ function ChoreographyView({ id }: { id: string }) {
             <Badge variant="secondary" className="tabular-nums">{graph.states.length}</Badge>
             <p className="ml-2 flex items-center gap-1 text-xs text-muted-foreground">
               {run ? <MousePointerClick className="h-3.5 w-3.5" /> : <Move className="h-3.5 w-3.5" />}
-              {run ? "Zelený prechod pošle signál, klik na stav ho nastaví bez vykonania" : "Stavy presúvate ťahaním"}
+              {run ? "Zelený prechod pošle signál, klik na stav ho nastaví bez vykonania" : "Stavy presúvate ťahaním, prechod ťahaním z bodu na stave"}
             </p>
           </div>
-          <div className="grid grid-cols-1 gap-(--layout-gap) fill-screen:flex-1 lg:grid-cols-[1fr_280px]">
+          <div ref={workspace} className="grid grid-cols-1 gap-(--layout-gap) fill-screen:flex-1 lg:grid-cols-[1fr_280px]">
             <Card className="overflow-hidden p-0">
               <GraphCanvas
                 graph={graph}
                 exercises={exerciseById}
                 selection={selection}
                 onSelect={setSelection}
+                onConnect={addTransition}
                 onMove={choreography.moveState}
                 onOpen={openExercise}
                 run={run}
@@ -132,11 +179,12 @@ function ChoreographyView({ id }: { id: string }) {
                 exercises={exerciseById}
                 onRename={choreography.renameState}
                 onRenameTransition={choreography.renameTransition}
+                onRemoveTransition={removeTransition}
                 onOpen={openExercise}
                 onSetInitial={choreography.setInitialState}
                 onChangeExercise={choreography.changeExercise}
                 onDuplicate={choreography.duplicateState}
-                onRemove={(stateId) => setToRemove(graph.states.find((s) => s.id === stateId) ?? null)}
+                onRemove={requestRemoveState}
               />
             )}
           </div>

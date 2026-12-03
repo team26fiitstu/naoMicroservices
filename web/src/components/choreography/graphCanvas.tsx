@@ -1,9 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Background, BackgroundVariant, Controls, ReactFlow, useNodesState, type ReactFlowInstance } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { StateNode, type StateFlowNode } from "@/components/choreography/stateNode";
 import { TransitionEdge, type EdgeMarkers, type TransitionFlowEdge } from "@/components/choreography/transitionEdge";
-import type { Choreography, GraphSelection } from "@/lib/choreography";
+import { laneBends, type Choreography, type GraphSelection } from "@/lib/choreography";
 import type { RunSnapshot } from "@/lib/choreographyRun";
 import type { ExerciseSummary } from "@/lib/exercises";
 
@@ -16,6 +16,7 @@ type Props = {
   exercises: Map<string, ExerciseSummary>;
   selection: GraphSelection;
   onSelect: (selection: GraphSelection) => void;
+  onConnect: (from: string, to: string) => void;
   onMove: (stateId: string, x: number, y: number) => void;
   onOpen: (stateId: string) => void;
   // running choreography, graph then only controls run
@@ -24,8 +25,8 @@ type Props = {
   onGoto: (stateId: string) => void;
 };
 
-// graph on React Flow, positions saved when drag ends
-export function GraphCanvas({ graph, exercises, selection, onSelect, onMove, onOpen, run, onSignal, onGoto }: Props) {
+// graph on React Flow, positions saved when drag ends, transition drawn from state dot onto another or same state
+export function GraphCanvas({ graph, exercises, selection, onSelect, onConnect, onMove, onOpen, run, onSignal, onGoto }: Props) {
   // only parts graph draws, so polled run without changes does not rebuild nodes and edges
   const runState = run?.state_id;
   const runStatus = run?.status;
@@ -62,22 +63,39 @@ export function GraphCanvas({ graph, exercises, selection, onSelect, onMove, onO
     return () => cancelAnimationFrame(frame);
   }, [graph.states.length, flow]);
 
-  const edges = useMemo<TransitionFlowEdge[]>(() => graph.transitions.map((t) => ({
-    id: t.id,
-    source: t.from,
-    target: t.to,
-    type: "transition",
-    selected: !runState && selection?.kind === "transition" && selection.id === t.id,
-    data: {
-      label: t.label,
-      curved: graph.transitions.some((o) => o.from === t.to && o.to === t.from),
-      markers,
-      run: runState ? (t.from === runState ? "next" : "dimmed") : undefined,
-    },
-  })), [graph, selection, runState, markers]);
-
   // during run node click moves state without content, next transition click sends signal
   const waiting = runStatus === "waiting";
+
+  // line and label of transition click the same, latest handler kept in ref so edges are not rebuilt on every render
+  const clickTransitionRef = useRef<(transitionId: string) => void>(() => {});
+  useEffect(() => {
+    clickTransitionRef.current = (transitionId) => {
+      if (!run) onSelect({ kind: "transition", id: transitionId });
+      else if (waiting && graph.transitions.find((t) => t.id === transitionId)?.from === runState) onSignal(transitionId);
+    };
+  });
+  const clickTransition = useCallback((transitionId: string) => clickTransitionRef.current(transitionId), []);
+
+  // drag ending on own node (loop) fires click on that node right after, it must not take selection from new transition
+  const connectionEnded = useRef(false);
+
+  const edges = useMemo<TransitionFlowEdge[]>(() => {
+    const bends = laneBends(graph.transitions);
+    return graph.transitions.map((t) => ({
+      id: t.id,
+      source: t.from,
+      target: t.to,
+      type: "transition",
+      selected: !runState && selection?.kind === "transition" && selection.id === t.id,
+      data: {
+        label: t.label,
+        bend: bends.get(t.id) ?? 0,
+        markers,
+        run: runState ? (t.from === runState ? "next" : "dimmed") : undefined,
+        onLabelClick: clickTransition,
+      },
+    }));
+  }, [graph, selection, runState, markers, clickTransition]);
 
   return (
     <div className="h-[420px] fill-screen:h-auto fill-screen:min-h-[420px] fill-screen:flex-1 wide-screen:h-[560px]">
@@ -98,18 +116,25 @@ export function GraphCanvas({ graph, exercises, selection, onSelect, onMove, onO
         onNodesChange={onNodesChange}
         onNodeDragStop={(_, node) => onMove(node.id, Math.round(node.position.x), Math.round(node.position.y))}
         onNodeClick={(_, node) => {
+          if (connectionEnded.current) return;
           if (!run) onSelect({ kind: "state", id: node.id });
           else if (waiting && node.id !== runState) onGoto(node.id);
         }}
         onNodeDoubleClick={(_, node) => { if (!run) onOpen(node.id); }}
-        onEdgeClick={(_, edge) => {
-          if (!run) onSelect({ kind: "transition", id: edge.id });
-          else if (waiting && edge.source === runState) onSignal(edge.id);
-        }}
+        onEdgeClick={(_, edge) => clickTransition(edge.id)}
         onPaneClick={() => { if (!run) onSelect(null); }}
+        onConnect={({ source, target }) => onConnect(source, target)}
+        onConnectEnd={() => {
+          connectionEnded.current = true;
+          setTimeout(() => { connectionEnded.current = false; });
+        }}
         nodesDraggable={!run}
         elementsSelectable={!run}
-        nodesConnectable={false}
+        nodesConnectable={!run}
+        connectOnClick={false}
+        // pointer must move a bit first, so click on dot does not make loop
+        connectionDragThreshold={8}
+        // delete key handled by page, graph changes only through choreography
         deleteKeyCode={null}
         zoomOnDoubleClick={false}
         minZoom={0.3}

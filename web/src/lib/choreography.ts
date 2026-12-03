@@ -17,7 +17,8 @@ export type Choreography = {
 export type ChoreographySummary = Pick<Choreography, "id" | "name" | "created_at" | "updated_at"> & { state_count: number };
 
 // what side panel shows, transitions selectable for transition editing
-export type GraphSelection = { kind: "state" | "transition"; id: string } | null;
+// created: just added, side panel focuses its name
+export type GraphSelection = { kind: "state" | "transition"; id: string; created?: boolean } | null;
 
 const GRID_COLUMNS = 4;
 const GRID_STEP = { x: 240, y: 120 };
@@ -39,9 +40,9 @@ type GraphFields = Pick<Choreography, "name" | "initial_state" | "states" | "tra
 export const stateLabel = (graph: Choreography, stateId: string) =>
   graph.states.find((s) => s.id === stateId)?.label ?? stateId;
 
-// label must be unique in graph, number added when taken: "Odpočinok 2"
-function uniqueLabel(states: ChoreographyState[], base: string) {
-  const taken = new Set(states.map((s) => s.label));
+// free label, number added when taken: "Odpočinok 2", "Prechod 2"
+function uniqueLabel(items: { label: string }[], base: string) {
+  const taken = new Set(items.map((item) => item.label));
   for (let n = 1; ; n++) {
     const label = n === 1 ? base : `${base} ${n}`;
     if (!taken.has(label)) return label;
@@ -52,6 +53,34 @@ function uniqueLabel(states: ChoreographyState[], base: string) {
 export function newState(states: ChoreographyState[], exerciseId: string, label: string): ChoreographyState {
   const last = Math.max(0, ...states.map((s) => Number(s.id.match(/^s(\d+)$/)?.[1] ?? 0)));
   return { id: `s${last + 1}`, exercise_id: exerciseId, label: uniqueLabel(states, label), ...nextStatePosition(states) };
+}
+
+// next id after highest tN, label numbered like state labels
+export function newTransition(transitions: Transition[], from: string, to: string): Transition {
+  const last = Math.max(0, ...transitions.map((t) => Number(t.id.match(/^t(\d+)$/)?.[1] ?? 0)));
+  return { id: `t${last + 1}`, from, to, label: uniqueLabel(transitions, "Prechod") };
+}
+
+const LANE = 80;
+const LOOP_STEP = 32;
+
+// transitions between same two states spread into lanes around straight line, one alone stays straight, two opposite curve apart
+export function laneBends(transitions: Transition[]) {
+  const pairs = new Map<string, Transition[]>();
+  for (const t of transitions) {
+    const key = [t.from, t.to].sort().join(" ");
+    pairs.set(key, [...(pairs.get(key) ?? []), t]);
+  }
+  const bends = new Map<string, number>();
+  for (const pair of pairs.values()) {
+    pair.forEach((t, i) => {
+      if (t.from === t.to) return bends.set(t.id, i * LOOP_STEP);
+      // lane counted for one direction, reverse direction flips curve side, so sign flipped back
+      const lane = (i - (pair.length - 1) / 2) * LANE;
+      bends.set(t.id, t.from < t.to ? lane : -lane);
+    });
+  }
+  return bends;
 }
 
 export const listChoreographies = () => api<ChoreographySummary[]>("/choreography/list");

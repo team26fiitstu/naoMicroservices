@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 
@@ -9,13 +9,22 @@ type Props = {
   // resolves false when the name was not saved
   onRename: (name: string) => Promise<boolean>;
   className?: string;
+  // focused with text selected when shown, so typing replaces default name
+  autoFocus?: boolean;
 };
 
 // Always-visible name field: Enter or blur saves, Escape, empty name or failed save restores
-export function NameInput({ name, label, placeholder, onRename, className }: Props) {
+export function NameInput({ name, label, placeholder, onRename, className, autoFocus }: Props) {
   const [draft, setDraft] = useState(name);
   const [shownName, setShownName] = useState(name);
   const cancelled = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    input.current?.focus();
+    input.current?.select();
+  }, [autoFocus]);
 
   // saved name changed outside, show it
   if (shownName !== name) {
@@ -25,6 +34,7 @@ export function NameInput({ name, label, placeholder, onRename, className }: Pro
 
   return (
     <Input
+      ref={input}
       aria-label={label}
       placeholder={placeholder}
       value={draft}

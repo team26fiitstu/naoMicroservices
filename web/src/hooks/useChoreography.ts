@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getChoreography, newState, saveChoreography, type Choreography } from "@/lib/choreography";
+import { getChoreography, newState, newTransition, saveChoreography, type Choreography } from "@/lib/choreography";
 import { exerciseDisplayName } from "@/lib/exerciseName";
 import { listExercises, type ExerciseRef, type ExerciseSummary } from "@/lib/exercises";
 import { failureText } from "@/lib/errors";
@@ -95,9 +95,19 @@ export function useChoreography(id: string) {
     return addState(exercise);
   };
 
-  // NOTE: temporary, for convenience and testing, transitions are SCRUM-96
+  // several transitions between same states allowed, returns id so new one can be selected
+  const addTransition = (from: string, to: string) => {
+    if (!latest.current) return null;
+    const transition = newTransition(latest.current.transitions, from, to);
+    update((g) => ({ ...g, transitions: [...g.transitions, transition] }));
+    return transition.id;
+  };
+
   const renameTransition = (transitionId: string, label: string) =>
     update((g) => ({ ...g, transitions: g.transitions.map((t) => (t.id === transitionId ? { ...t, label } : t)) }));
+
+  const removeTransition = (transitionId: string) =>
+    update((g) => ({ ...g, transitions: g.transitions.filter((t) => t.id !== transitionId) }));
 
   // initial state stays, graph needs it
   const removeState = (stateId: string) =>
@@ -109,5 +119,5 @@ export function useChoreography(id: string) {
 
   const setInitialState = (stateId: string) => update((g) => ({ ...g, initial_state: stateId }));
 
-  return { graph, exercises, loading, failed, reload: load, status, showStatus, rename, renameState, renameTransition, moveState, addState, addNewExercise, removeState, setInitialState, changeExercise, duplicateState };
+  return { graph, exercises, loading, failed, reload: load, status, showStatus, rename, renameState, addTransition, renameTransition, removeTransition, moveState, addState, addNewExercise, removeState, setInitialState, changeExercise, duplicateState };
 }
