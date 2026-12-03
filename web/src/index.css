@@ -177,6 +177,9 @@ body {
   --xy-background-pattern-color: var(--border);
   --xy-edge-stroke: var(--muted-foreground);
   --xy-edge-stroke-selected: var(--info);
+  --xy-connectionline-stroke: var(--muted-foreground);
+  --xy-selection-background-color: color-mix(in oklab, var(--info) 8%, transparent);
+  --xy-selection-border: 1px dotted var(--info);
   --xy-controls-button-background-color: var(--card);
   --xy-controls-button-background-color-hover: var(--accent);
   --xy-controls-button-color: var(--foreground);

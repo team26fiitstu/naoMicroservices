@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
@@ -28,10 +28,16 @@ export default function ExercisesPage() {
   const { status, show: showStatus, clear: clearStatus } = useStatus();
   const [deleting, setDeleting]   = useState<string | null>(null);
   const [toDelete, setToDelete]   = useState<ExerciseSummary | null>(null);
-  const [creating, setCreating]   = useState(false);
+  // home page link may open the form right away
+  const location = useLocation();
+  const [creating, setCreating]   = useState((location.state as { create?: boolean } | null)?.create === true);
   const [createBusy, setCreateBusy] = useState(false);
   const navigate = useNavigate();
   const { running, run } = useExerciseRun(showStatus);
+  // flag cleared from history, so reload and return do not open the form again
+  useEffect(() => {
+    if (location.state) navigate(".", { replace: true, state: null });
+  }, [location.state, navigate]);
 
   // spinner only on first load, later reloads keep list visible
   const load = useCallback(async () => {

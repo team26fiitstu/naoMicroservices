@@ -18,10 +18,13 @@ import { useChoreography } from "@/hooks/useChoreography";
 import { useChoreographyRun } from "@/hooks/useChoreographyRun";
 import type { ChoreographyState, GraphSelection } from "@/lib/choreography";
 import { failureText } from "@/lib/errors";
+import { rememberOpened } from "@/lib/recent";
 
 // keyed by id, so selection and panels start fresh for each choreography
 export default function ChoreographyPage() {
   const { id = "" } = useParams();
+  // home page continues from it
+  useEffect(() => { if (id) rememberOpened("choreography", id); }, [id]);
   return <ChoreographyView key={id} id={id} />;
 }
 

@@ -1,7 +1,9 @@
 import { Link, useLocation } from "react-router-dom";
-import { Bot, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { isNavActive, NAV_ITEMS } from "@/lib/navigation";
 import { useDarkTheme } from "@/hooks/useDarkTheme";
+import logoDark from "@/assets/logo-dark.png";
+import logoLight from "@/assets/logo-light.png";
 
 // island: floating panel with gap from window edges, like JetBrains Islands theme
 export function SideNav() {
@@ -11,10 +13,11 @@ export function SideNav() {
   return (
     <aside className="hidden md:block sticky top-(--layout-gap) h-[calc(100vh-2*var(--layout-gap))] shrink-0">
       <nav className="flex flex-col w-56 h-full rounded-base border bg-card p-(--layout-gap) gap-1 shadow-sm">
-        <p className="flex items-center gap-2 text-base font-semibold text-foreground px-3 mb-4">
-          <Bot className="h-5 w-5 shrink-0" />
-          NAO Cvičenia
-        </p>
+        {/* logo per theme, both rendered so theme switch shows it without loading */}
+        <Link to="/" className="mb-4 px-3">
+          <img src={logoLight} alt="NAOMI" className="h-auto w-full dark:hidden" />
+          <img src={logoDark} alt="NAOMI" className="hidden h-auto w-full dark:block" />
+        </Link>
         {NAV_ITEMS.map(({ path, icon: Icon, label }) => {
           const active = isNavActive(path, location.pathname);
           return (

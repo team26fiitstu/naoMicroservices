@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui/emptyState";
 import { LoadingState } from "@/components/ui/loadingState";
 import { StatusAlert } from "@/components/ui/statusAlert";
 import { Page } from "@/components/layout/page";
+import { rememberOpened } from "@/lib/recent";
 import { ExerciseInfo } from "@/components/exercise/exerciseInfo";
 import { FrameList } from "@/components/exercise/frameList";
 import { VoiceEditPanel } from "@/components/exercise/voiceEditPanel";
@@ -16,6 +17,8 @@ import { useAiMode } from "@/hooks/useAiMode";
 export default function ExercisePage() {
   const { id = "" } = useParams();
   const created = (useLocation().state as { created?: boolean } | null)?.created === true;
+  // home page continues from it
+  useEffect(() => { if (id) rememberOpened("exercise", id); }, [id]);
   return <ExerciseView key={id} id={id} created={created} />;
 }
 

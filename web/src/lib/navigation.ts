@@ -1,34 +1,14 @@
 import { Bot, Home, Mic, Dumbbell, Workflow, type LucideIcon } from "lucide-react";
 
-type NavItem = { path: string; icon: LucideIcon; label: string; description?: string };
+type NavItem = { path: string; icon: LucideIcon; label: string };
 
-// Single source for side menu, bottom menu and home page cards
+// Single source for side menu, bottom menu and icons of home page steps
 export const NAV_ITEMS: NavItem[] = [
   { path: "/", icon: Home, label: "Domov" },
-  {
-    path: "/robot",
-    icon: Bot,
-    label: "Robot",
-    description: "Sledujte stav robota a teplotu jeho kĺbov počas cvičenia a zapisujte ju do záznamu.",
-  },
-  {
-    path: "/exercises",
-    icon: Dumbbell,
-    label: "Cvičenia",
-    description: "Vytvorte cvičenie z videa alebo obrázka, upravte jeho snímky a spustite ho na robotovi.",
-  },
-  {
-    path: "/choreographies",
-    icon: Workflow,
-    label: "Choreografie",
-    description: "Spojte cvičenia do grafu stavov s prechodmi medzi nimi.",
-  },
-  {
-    path: "/voice",
-    icon: Mic,
-    label: "Hlasové príkazy",
-    description: "Ovládajte robota hlasom. Povedzte názov pózy a robot ju okamžite vykoná.",
-  },
+  { path: "/robot", icon: Bot, label: "Robot" },
+  { path: "/exercises", icon: Dumbbell, label: "Cvičenia" },
+  { path: "/choreographies", icon: Workflow, label: "Choreografie" },
+  { path: "/voice", icon: Mic, label: "Hlasové príkazy" },
 ];
 
 // item stays active on its object pages, e.g. /exercises/:id
