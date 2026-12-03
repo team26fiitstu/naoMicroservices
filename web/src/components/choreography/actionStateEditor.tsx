@@ -59,13 +59,14 @@ export function ActionStateEditor({ state, mode, onSave, onError, onInfo }: Prop
       <Button
         size="sm"
         variant={editing ? "secondary" : "outline"}
+        className="w-full"
         onClick={() => {
           if (!editing) setPosesError(false);
           setEditing(!editing);
         }}
       >
         <ArrowLeftRight className="h-3.5 w-3.5" />
-        {editing ? "Zavrieť" : mode === "pose" ? "Zmeniť pózu" : "Zmeniť repliku"}
+        {mode === "pose" ? "Zmeniť pózu" : "Zmeniť repliku"}
       </Button>
       {editing && mode === "pose" && (
         <div className="space-y-1.5">

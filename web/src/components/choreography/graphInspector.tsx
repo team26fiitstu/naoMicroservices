@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, ArrowUpRight, Copy, Film, Flag, Gauge, Languages, PersonStanding, Trash2 } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, ArrowUpRight, Copy, Film, Flag, Gauge, Languages, PersonStanding, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { MetaItem, MetaRow } from "@/components/ui/meta";
@@ -12,6 +12,7 @@ import { exerciseDisplayName } from "@/lib/exerciseName";
 import type { ExerciseSummary } from "@/lib/exercises";
 import { pluralSk } from "@/lib/plural";
 import { poseLabel } from "@/lib/poses";
+import { speechLanguageLabel } from "@/lib/voiceLines";
 
 type Props = {
   graph: Choreography;
@@ -57,7 +58,7 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
             <div className="space-y-1.5">
               <p className="whitespace-pre-wrap break-words text-sm text-foreground">{state.voice_line.text}</p>
               <MetaRow>
-                <MetaItem icon={Languages}>{state.voice_line.lang}</MetaItem>
+                <MetaItem icon={Languages}>{speechLanguageLabel(state.voice_line.lang)}</MetaItem>
                 <MetaItem icon={Gauge}>{state.voice_line.speed} %</MetaItem>
               </MetaRow>
             </div>
@@ -83,7 +84,13 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
         <div className="flex flex-col gap-2">
           {state.exercise_id ? (
             <>
-              <Button size="sm" variant={changing === state.id ? "secondary" : "outline"} onClick={() => setChanging(changing === state.id ? null : state.id)}>
+              <Button
+                size="sm"
+                variant={changing === state.id ? "secondary" : "outline"}
+                className="w-full"
+                onClick={() => setChanging(changing === state.id ? null : state.id)}
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
                 Zmeniť cvičenie
               </Button>
               {changing === state.id && (
@@ -101,7 +108,7 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
             </>
           ) : (
             <ActionStateEditor
-              key={`${state.id}-${state.pose ?? ""}-${JSON.stringify(state.voice_line ?? null)}`}
+              key={state.id}
               state={state}
               mode={state.pose ? "pose" : "voice"}
               onSave={(content) => onUpdateAction(state.id, content)}

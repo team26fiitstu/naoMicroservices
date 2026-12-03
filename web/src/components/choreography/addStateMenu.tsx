@@ -1,5 +1,5 @@
 import { DropdownMenu } from "radix-ui";
-import { BookOpen, ChevronDown, Mic, PersonStanding, Plus } from "lucide-react";
+import { ChevronDown, Dumbbell, Mic, PersonStanding, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MENU_CONTENT, MENU_ITEM } from "@/components/ui/menu";
 
@@ -11,7 +11,7 @@ type Props = {
 };
 
 const OPTIONS = [
-  { mode: "exercise", label: "Cvičenie", icon: BookOpen },
+  { mode: "exercise", label: "Cvičenie", icon: Dumbbell },
   { mode: "voice", label: "Hlasová replika", icon: Mic },
   { mode: "pose", label: "Póza robota", icon: PersonStanding },
 ] as const;

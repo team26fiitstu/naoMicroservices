@@ -27,6 +27,8 @@ export const SPEECH_LANGUAGES: [string, string][] = [
   ["Chinese", "Čínština"],
   ["Russian", "Ruština"],
 ];
+export const speechLanguageLabel = (language: string) =>
+  SPEECH_LANGUAGES.find(([value]) => value === language)?.[1] ?? language;
 export const SPEECH_SPEEDS = [25, 50, 75, 100];
 export const DEFAULT_SPEECH_LANGUAGE = "English";
 export const DEFAULT_SPEECH_SPEED = 100;
