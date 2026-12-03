@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { ExerciseSelect } from "@/components/exercise/exerciseSelect";
 import { NewExerciseForm } from "@/components/exercise/newExerciseForm";
+import { NewActionStateForm } from "@/components/choreography/newActionStateForm";
 import type { ExerciseRef, ExerciseSummary } from "@/lib/exercises";
 
 type Props = {
@@ -60,6 +61,16 @@ export function AddStatePanel({ exercises, onAddExisting, onAddNew, onError, onR
           failedText="Stav sa nepodarilo uložiť."
           onError={onError}
           onReject={onReject}
+          onBusyChange={onBusyChange}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-muted-foreground">Stav bez videa</p>
+        <NewActionStateForm
+          onCreated={onAddNew}
+          onError={onError}
+          busy={busy}
           onBusyChange={onBusyChange}
         />
       </div>
