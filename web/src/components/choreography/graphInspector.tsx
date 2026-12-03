@@ -6,7 +6,8 @@ import { MetaItem, MetaRow } from "@/components/ui/meta";
 import { NameInput } from "@/components/ui/nameInput";
 import { ExerciseSelect } from "@/components/exercise/exerciseSelect";
 import { EXERCISE_SOURCES } from "@/components/exercise/exerciseSources";
-import { stateLabel, type Choreography, type GraphSelection } from "@/lib/choreography";
+import { ActionStateEditor } from "@/components/choreography/actionStateEditor";
+import { stateLabel, type ActionStateContent, type Choreography, type GraphSelection } from "@/lib/choreography";
 import { exerciseDisplayName } from "@/lib/exerciseName";
 import type { ExerciseSummary } from "@/lib/exercises";
 import { pluralSk } from "@/lib/plural";
@@ -22,19 +23,21 @@ type Props = {
   onSetInitial: (stateId: string) => void;
   // label, position and transitions stay
   onChangeExercise: (stateId: string, exerciseId: string) => void;
+  onUpdateAction: (stateId: string, content: ActionStateContent) => Promise<boolean>;
+  onError: (action: string, err: unknown) => void;
   onDuplicate: (stateId: string) => void;
   onRemove: (stateId: string) => void;
 };
 
 // side panel with everything about selected state or transition, graph shows only labels
-export function GraphInspector({ graph, selection, exercises, onRename, onRenameTransition, onRemoveTransition, onOpen, onSetInitial, onChangeExercise, onDuplicate, onRemove }: Props) {
+export function GraphInspector({ graph, selection, exercises, onRename, onRenameTransition, onRemoveTransition, onOpen, onSetInitial, onChangeExercise, onUpdateAction, onError, onDuplicate, onRemove }: Props) {
   // id of state with open exercise picker, other selected state closes it
   const [changing, setChanging] = useState<string | null>(null);
   const state = selection?.kind === "state" ? graph.states.find((s) => s.id === selection.id) : undefined;
   const transition = selection?.kind === "transition" ? graph.transitions.find((t) => t.id === selection.id) : undefined;
 
   if (state) {
-    const exercise = exercises.get(state.exercise_id);
+    const exercise = state.exercise_id ? exercises.get(state.exercise_id) : undefined;
     const source = exercise && EXERCISE_SOURCES[exercise.source];
     const initial = state.id === graph.initial_state;
     return (
@@ -65,20 +68,31 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
             <Flag className="h-3.5 w-3.5" />
             Nastaviť ako počiatočný
           </Button>
-          <Button size="sm" variant={changing === state.id ? "secondary" : "outline"} onClick={() => setChanging(changing === state.id ? null : state.id)}>
-            <ArrowLeftRight className="h-3.5 w-3.5" />
-            Zmeniť cvičenie
-          </Button>
-          {changing === state.id && (
-            <ExerciseSelect
-              exercises={[...exercises.values()]}
-              value={state.exercise_id}
-              onValueChange={(exerciseId) => {
-                setChanging(null);
-                if (exerciseId !== state.exercise_id) onChangeExercise(state.id, exerciseId);
-              }}
-              placeholder="Vyberte cvičenie…"
-              emptyText="Zatiaľ žiadne cvičenia"
+          {state.exercise_id ? (
+            <>
+              <Button size="sm" variant={changing === state.id ? "secondary" : "outline"} onClick={() => setChanging(changing === state.id ? null : state.id)}>
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+                Zmeniť cvičenie
+              </Button>
+              {changing === state.id && (
+                <ExerciseSelect
+                  exercises={[...exercises.values()]}
+                  value={state.exercise_id}
+                  onValueChange={(exerciseId) => {
+                    setChanging(null);
+                    if (exerciseId !== state.exercise_id) onChangeExercise(state.id, exerciseId);
+                  }}
+                  placeholder="Vyberte cvičenie…"
+                  emptyText="Zatiaľ žiadne cvičenia"
+                />
+              )}
+            </>
+          ) : (
+            <ActionStateEditor
+              key={`${state.id}-${state.pose ?? ""}-${JSON.stringify(state.voice_line ?? null)}`}
+              state={state}
+              onSave={(content) => onUpdateAction(state.id, content)}
+              onError={onError}
             />
           )}
           <Button size="sm" variant="outline" onClick={() => onDuplicate(state.id)}>
@@ -137,7 +151,7 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
 
   return (
     <Card className="p-(--layout-gap) text-xs leading-relaxed text-muted-foreground">
-      Kliknite na stav alebo prechod pre detail. Dvojklik na stav otvorí jeho cvičenie.
+      Kliknite na stav alebo prechod pre detail. Dvojklik na cvičebný stav otvorí jeho cvičenie.
     </Card>
   );
 }

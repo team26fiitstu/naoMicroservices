@@ -2,9 +2,9 @@
 choreography.py — storage and validation for choreographies (graphs of states)
 
 A choreography is a graph of states connected by transitions. Each state has
-its own ID and references an existing exercise, so the same exercise can
-appear in several states. It is stored as its own JSON file,
-separate from any single exercise, inside EXERCISES_DIR:
+its own ID and either references an existing exercise or stores direct robot
+actions. The same exercise can appear in several states. It is stored as its
+own JSON file, separate from any single exercise, inside EXERCISES_DIR:
 
   /service/exercises/
   ├── a3f9c1d2/                  ← exercise referenced by a graph state
@@ -23,7 +23,8 @@ Choreography document:
     "initial_state": "s1",
     "states": [
       {"id": "s1", "exercise_id": "da48eac8", "label": "Pohyb 1", "x": 120, "y": 80},
-      {"id": "s2", "exercise_id": "a3f9c1d2", "label": "Pohyb 2", "x": 120, "y": 240}
+      {"id": "s2", "pose": "wave", "voice_line": {"text": "Ahoj", "lang": "Czech", "speed": 100},
+       "label": "Zamávaj", "x": 120, "y": 240}
     ],
     "transitions": [
       {"id": "t1", "from": "s1", "to": "s2", "label": "Pohyb 1 hotovy"}
@@ -187,11 +188,11 @@ def validate_choreography(doc) -> list:
     labels = set()
     for state in states:
         state_id = state["id"]
-        exercise_id = state["exercise_id"]
+        exercise_id = state.get("exercise_id")
         if state_id in state_ids:
             errors.append(f"duplicate state ID '{state_id}'")
         state_ids.add(state_id)
-        if not storage.exercise_exists(exercise_id):
+        if exercise_id and not storage.exercise_exists(exercise_id):
             errors.append(f"exercise ID '{exercise_id}' does not reference an existing exercise")
         label = state["label"].strip()
         if label in labels:
@@ -227,13 +228,16 @@ def validate_choreography(doc) -> list:
 
 def _sanitize_state(state) -> dict:
     """Keep the state fields defined by the choreography schema."""
-    return {
+    result = {
         "id": state["id"],
-        "exercise_id": state["exercise_id"],
         "label": state["label"],
         "x": state["x"],
         "y": state["y"],
     }
+    for field in ("exercise_id", "pose", "voice_line"):
+        if field in state:
+            result[field] = state[field]
+    return result
 
 
 def _sanitize_transition(transition) -> dict:

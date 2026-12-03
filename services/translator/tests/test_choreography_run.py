@@ -602,6 +602,47 @@ class ChoreographyRun(OfflineCase):
             self.wait_status(self.run_id, "waiting")
         self.assertEqual(self.calls, [("voice", {"text": "hello"}), ("pose", [1])])
 
+    def test_direct_voice_and_pose_states_play_without_exercise_and_in_order(self):
+        direct_graph = graph()
+        direct_graph["states"] = [
+            {
+                "id": FIRST_STATE,
+                "label": "Ahoj",
+                "voice_line": {"text": "Ahoj", "lang": "Czech", "speed": 75},
+            },
+            {
+                "id": SECOND_STATE,
+                "label": "Zamávaj",
+                "pose": "wave",
+                "voice_line": {"text": "Hello", "lang": "English", "speed": 100},
+            },
+        ]
+
+        def upstream(method, url, **kwargs):
+            if "/choreography/" in url:
+                return response(direct_graph)
+            if url.endswith("/pose/wave"):
+                return response({"name": "wave", "angles": [0.2, 0.3]})
+            self.fail(f"unexpected API request: {url}")
+
+        with patch.object(translator, "request_with_retries", side_effect=upstream):
+            self.assertEqual(self.start().status_code, 202)
+            self.wait_status(self.run_id, "waiting")
+            self.assertEqual(self.calls, [
+                ("voice", {"extractedText": "Ahoj", "lang": "Czech", "speed": 75}),
+            ])
+            self.assertEqual(
+                self.client.post(f"/run/{self.run_id}/signal", json={"transition_id": "go"}).status_code,
+                202,
+            )
+            self.wait_status(self.run_id, "waiting")
+
+        self.assertEqual(self.calls, [
+            ("voice", {"extractedText": "Ahoj", "lang": "Czech", "speed": 75}),
+            ("voice", {"extractedText": "Hello", "lang": "English", "speed": 100}),
+            ("pose", [0.2, 0.3]),
+        ])
+
     def test_frame_without_voice_or_pose_is_empty(self):
         with patch.object(translator, "request_with_retries", side_effect=lambda method, url, **kw: response(graph()) if "/choreography/" in url else response([{"frame_index": 0, "nao_angles": []}])):
             self.start()

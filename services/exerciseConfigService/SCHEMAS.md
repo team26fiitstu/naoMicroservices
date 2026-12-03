@@ -72,8 +72,15 @@ Version 1 document fields:
 State fields:
 
 - `id`: unique graph state ID, such as `s1`.
-- `exercise_id`: string ID of an existing exercise (eight lowercase
-  hexadecimal characters).
+- Either an exercise reference or direct robot actions:
+  - `exercise_id`: ID of an existing exercise (eight lowercase hexadecimal
+    characters), for exercise-backed states.
+  - `pose`: robot command name, such as `wave`.
+  - `voice_line`: object with `text`, `lang` (`English`, `Czech`, `Chinese`,
+    or `Russian`), and `speed` (25, 50, 75, or 100).
+    A direct-action state must have `pose`, `voice_line`, or both; speech plays
+    before the pose. Direct-action states do not create or reference an
+    exercise.
 - `label`: non-blank display label, unique within the graph after trimming
   surrounding whitespace.
 - `x` and `y`: editor coordinates.

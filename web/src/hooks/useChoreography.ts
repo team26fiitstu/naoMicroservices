@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getChoreography, newState, newTransition, saveChoreography, type Choreography } from "@/lib/choreography";
+import { getChoreography, newActionState, newState, newTransition, saveChoreography, type ActionStateContent, type Choreography } from "@/lib/choreography";
 import { exerciseDisplayName } from "@/lib/exerciseName";
 import { listExercises, type ExerciseRef, type ExerciseSummary } from "@/lib/exercises";
+import { poseLabel } from "@/lib/poses";
 import { failureText } from "@/lib/errors";
 import { useStatus } from "@/hooks/useStatus";
 
@@ -75,6 +76,21 @@ export function useChoreography(id: string) {
   const addState = (exercise: ExerciseRef) =>
     update((g) => ({ ...g, states: [...g.states, newState(g.states, exercise.id, exerciseDisplayName(exercise.name))] }));
 
+  const addActionState = (content: ActionStateContent) => {
+    const baseLabel = content.pose
+      ? poseLabel(content.pose)
+      : (content.voice_line?.text.trim().split(/\s+/).slice(0, 5).join(" ") ?? "Hlasová replika").slice(0, 32);
+    return update((g) => ({ ...g, states: [...g.states, newActionState(g.states, content, baseLabel)] }));
+  };
+
+  const updateActionState = (stateId: string, content: ActionStateContent) =>
+    update((g) => ({
+      ...g,
+      states: g.states.map((state) => state.id === stateId
+        ? { ...state, pose: content.pose, voice_line: content.voice_line }
+        : state),
+    }));
+
   const changeExercise = (stateId: string, exerciseId: string) =>
     update((g) => ({ ...g, states: g.states.map((s) => (s.id === stateId ? { ...s, exercise_id: exerciseId } : s)) }));
 
@@ -82,7 +98,11 @@ export function useChoreography(id: string) {
   const duplicateState = (stateId: string) =>
     update((g) => {
       const state = g.states.find((s) => s.id === stateId);
-      return state ? { ...g, states: [...g.states, newState(g.states, state.exercise_id, state.label)] } : g;
+      if (!state) return g;
+      const copy = state.exercise_id
+        ? newState(g.states, state.exercise_id, state.label)
+        : newActionState(g.states, { pose: state.pose, voice_line: state.voice_line }, state.label);
+      return { ...g, states: [...g.states, copy] };
     });
 
   // exercise created outside graph, list refreshed for its type, state added even if refresh fails
@@ -119,5 +139,5 @@ export function useChoreography(id: string) {
 
   const setInitialState = (stateId: string) => update((g) => ({ ...g, initial_state: stateId }));
 
-  return { graph, exercises, loading, failed, reload: load, status, showStatus, rename, renameState, addTransition, renameTransition, removeTransition, moveState, addState, addNewExercise, removeState, setInitialState, changeExercise, duplicateState };
+  return { graph, exercises, loading, failed, reload: load, status, showStatus, rename, renameState, addTransition, renameTransition, removeTransition, moveState, addState, addActionState, updateActionState, addNewExercise, removeState, setInitialState, changeExercise, duplicateState };
 }

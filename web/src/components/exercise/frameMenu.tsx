@@ -1,23 +1,19 @@
 import { DropdownMenu } from "radix-ui";
-import { Check, ChevronLeft, ChevronRight, Gauge, Languages, Loader2, MoreHorizontal, Trash2, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, MoreHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MENU_CONTENT, MENU_ITEM } from "@/components/ui/menu";
-import { poseLabel, type PoseCommand } from "@/lib/poses";
-import { SPEECH_LANGUAGES, SPEECH_SPEEDS } from "@/lib/voiceLines";
+import { poseOptionLabel, type PoseCommand } from "@/lib/poses";
 
 type Props = {
   poses: PoseCommand[];
   busy: boolean;
-  language: string;
-  speed: number;
   onInsertBefore: (pose: string) => void;
   onInsertAfter: (pose: string) => void;
-  onVoiceChange: (language: string, speed: number) => void;
   onDelete: () => void;
 };
 
-// Frame options: insert pose before or after, speech voice, delete
-export function FrameMenu({ poses, busy, language, speed, onInsertBefore, onInsertAfter, onVoiceChange, onDelete }: Props) {
+// Frame options: insert pose before or after, or delete
+export function FrameMenu({ poses, busy, onInsertBefore, onInsertAfter, onDelete }: Props) {
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
@@ -39,7 +35,7 @@ export function FrameMenu({ poses, busy, language, speed, onInsertBefore, onInse
                   <DropdownMenu.SubContent sideOffset={4} className={`${MENU_CONTENT} max-h-72 overflow-y-auto`}>
                     {poses.map((p) => (
                       <DropdownMenu.Item key={p.name} className={MENU_ITEM} onSelect={() => onInsert(p.name)}>
-                        {poseLabel(p.name)}
+                        {poseOptionLabel(p.name)}
                       </DropdownMenu.Item>
                     ))}
                   </DropdownMenu.SubContent>
@@ -48,21 +44,6 @@ export function FrameMenu({ poses, busy, language, speed, onInsertBefore, onInse
             )
           )}
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
-          <RadioSubmenu
-            icon={Languages}
-            label="Jazyk reči"
-            value={language}
-            options={SPEECH_LANGUAGES}
-            onChange={(lang) => onVoiceChange(lang, speed)}
-          />
-          <RadioSubmenu
-            icon={Gauge}
-            label="Rýchlosť reči"
-            value={String(speed)}
-            options={SPEECH_SPEEDS.map((rate) => [String(rate), `${rate} %`])}
-            onChange={(rate) => onVoiceChange(language, Number(rate))}
-          />
-          <DropdownMenu.Separator className="my-1 h-px bg-border" />
           <DropdownMenu.Item className={`${MENU_ITEM} text-destructive data-[highlighted]:text-destructive`} onSelect={onDelete}>
             <Trash2 className="h-4 w-4" />
             Odstrániť snímku
@@ -70,39 +51,5 @@ export function FrameMenu({ poses, busy, language, speed, onInsertBefore, onInse
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
-  );
-}
-
-type RadioSubmenuProps = {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-  options: [string, string][];
-  onChange: (value: string) => void;
-};
-
-function RadioSubmenu({ icon: Icon, label, value, options, onChange }: RadioSubmenuProps) {
-  return (
-    <DropdownMenu.Sub>
-      <DropdownMenu.SubTrigger className={MENU_ITEM}>
-        <Icon className="h-4 w-4 text-muted-foreground" />
-        {label}
-        <ChevronRight className="h-4 w-4 ml-auto text-muted-foreground" />
-      </DropdownMenu.SubTrigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.SubContent sideOffset={4} className={MENU_CONTENT}>
-          <DropdownMenu.RadioGroup value={value} onValueChange={onChange}>
-            {options.map(([optionValue, optionLabel]) => (
-              <DropdownMenu.RadioItem key={optionValue} value={optionValue} className={MENU_ITEM}>
-                <span className="w-4">
-                  <DropdownMenu.ItemIndicator><Check className="h-4 w-4" /></DropdownMenu.ItemIndicator>
-                </span>
-                {optionLabel}
-              </DropdownMenu.RadioItem>
-            ))}
-          </DropdownMenu.RadioGroup>
-        </DropdownMenu.SubContent>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Sub>
   );
 }

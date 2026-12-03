@@ -118,6 +118,10 @@ class ChoreographyRoutes(OfflineCase):
                 {"id": "s1", "label": "Pohyb 1", "x": 0, "y": 0},
                 base_doc["states"][1],
             ]},
+            "exercise and direct action together": {**base_doc, "states": [
+                {**base_doc["states"][0], "pose": "wave"},
+                base_doc["states"][1],
+            ]},
             "path-traversal exercise_id": {**base_doc, "states": [
                 {"id": "s1", "exercise_id": "../outside", "label": "Escape", "x": 0, "y": 0},
                 base_doc["states"][1],
@@ -164,6 +168,15 @@ class ChoreographyRoutes(OfflineCase):
                 base_doc["states"][1],
             ]},
             "empty states": {**base_doc, "states": []},
+            "action state without pose or voice": {**base_doc, "states": [
+                {"id": "s1", "label": "Empty", "x": 0, "y": 0},
+                base_doc["states"][1],
+            ]},
+            "invalid voice speed": {**base_doc, "states": [
+                {"id": "s1", "voice_line": {"text": "Hi", "lang": "English", "speed": 120},
+                 "label": "Say hi", "x": 0, "y": 0},
+                base_doc["states"][1],
+            ]},
             "non-finite x (NaN)": {**base_doc, "states": [
                 {"id": "s1", "exercise_id": exercise_a, "label": "Pohyb 1", "x": float("nan"), "y": 0},
                 base_doc["states"][1],
@@ -196,6 +209,35 @@ class ChoreographyRoutes(OfflineCase):
                 self.assertTrue(rejected.json["errors"])
                 self.assertEqual(path.read_bytes(), original)
         self.assertEqual(self.client.get(f"/choreography/{choreography_id}").json, created)
+
+    def test_action_states_are_saved_without_exercise_references(self):
+        exercise = self.create_exercise("Keep exercise count unchanged")
+        doc = self.make_doc(exercise, exercise)
+        doc["states"] = [
+            {"id": "s1", "voice_line": {"text": "Ahoj robot", "lang": "Czech", "speed": 75},
+             "label": "Ahoj robot", "x": 0, "y": 0},
+            {"id": "s2", "pose": "wave",
+             "voice_line": {"text": "Hello", "lang": "English", "speed": 100},
+             "label": "Zamávaj", "x": 240, "y": 0},
+        ]
+        created = self.client.post("/choreography/create", json=doc)
+        self.assertEqual(created.status_code, 201, created.json)
+        states = created.json["states"]
+        self.assertNotIn("exercise_id", states[0])
+        self.assertEqual(states[0]["voice_line"]["text"], "Ahoj robot")
+        self.assertNotIn("exercise_id", states[1])
+        self.assertEqual(states[1]["pose"], "wave")
+        self.assertEqual(len(self.client.get("/exercise/list").json), 1)
+
+        updated_doc = {**doc, "states": [dict(state) for state in states]}
+        updated_doc["states"][0]["voice_line"] = {
+            "text": "Dobrý deň", "lang": "Czech", "speed": 50,
+        }
+        updated = self.client.put(f"/choreography/{created.json['id']}", json=updated_doc)
+        self.assertEqual(updated.status_code, 200, updated.json)
+        self.assertEqual(updated.json["states"][0]["voice_line"]["text"], "Dobrý deň")
+        self.assertEqual(updated.json["states"][1]["pose"], "wave")
+        self.assertEqual(len(self.client.get("/exercise/list").json), 1)
 
     def test_unknown_or_malformed_id_returns_404(self):
         for choreography_id in ("deadbeef", "../etc", "not-hex!!"):

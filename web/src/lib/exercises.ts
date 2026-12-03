@@ -1,7 +1,6 @@
 import { api, ApiError } from "@/lib/api";
 import { failureText } from "@/lib/errors";
 import { appendVideoRange, type VideoRange } from "@/lib/videoRange";
-import { DEFAULT_SPEECH_SPEED, type VoiceLinesConfig } from "@/lib/voiceLines";
 
 // What exercise was built from, "poses" means robot commands only
 export type ExerciseSource = "video" | "image" | "poses";
@@ -21,11 +20,6 @@ export type ExerciseSummary = {
 // enough of exercise to place it in choreography
 export type ExerciseRef = Pick<ExerciseSummary, "id" | "name">;
 
-export type RobotCommandCatalog = {
-  commands: string[];
-  descriptions?: Record<string, string>;
-};
-
 // Saved exercise fields changed from editor and exercise list
 type ExerciseUpdate = { name?: string; calories?: number; description?: string };
 
@@ -37,8 +31,6 @@ export const DEFAULT_VIDEO_SETTINGS: VideoSettings = { fps: 1, maxFrames: 8 };
 export const nameFromFile = (file: File) => file.name.replace(/\.[^/.]+$/, "");
 
 export const listExercises = () => api<ExerciseSummary[]>("/exercise/list");
-
-export const listRobotCommands = () => api<RobotCommandCatalog>("/commands");
 
 export const updateExercise = (id: string, fields: ExerciseUpdate) =>
   api(`/exercise/${id}/config`, { method: "PUT", json: fields });
@@ -80,54 +72,5 @@ export async function createExercise(file: File, range: VideoRange | null, { fps
   const { id } = file.type.startsWith("video/")
     ? await createExerciseFromVideo(file, range, { name, fps, max_frames: maxFrames ?? -1 })
     : await createExerciseFromImage(file, name);
-  return { id, name };
-}
-
-type PoseResponse = { name: string; angles: number[] };
-
-// Action-only states use the normal exercise playback path, but do not need media.
-export async function createActionExercise(
-  name: string,
-  commandName: string,
-  voiceText: string,
-  language: string,
-): Promise<ExerciseRef> {
-  const pose = commandName
-    ? await api<PoseResponse>(`/pose/${encodeURIComponent(commandName)}`)
-    : null;
-  const { id } = await api<{ id: string }>("/exercise/create", {
-    method: "POST",
-    json: {
-      name,
-      source: "poses",
-      frames: [{
-        keypoints: pose ? { pose_name: pose.name } : {},
-        nao_angles: pose?.angles ?? [],
-      }],
-    },
-  });
-
-  if (voiceText) {
-    const voiceLines: VoiceLinesConfig = {
-      extractedText: voiceText,
-      lang: language,
-      speed: DEFAULT_SPEECH_SPEED,
-    };
-    try {
-      await api(`/voiceLines/config/exercise/${id}/frame/0`, {
-        method: "POST",
-        json: { voice_lines: voiceLines },
-      });
-    } catch (err) {
-      try {
-        await deleteExercise(id);
-      } catch (cleanupError) {
-        const detail = (error: unknown) => error instanceof Error ? error.message : String(error);
-        throw new Error(`Saving the voice line failed (${detail(err)}); removing the incomplete exercise also failed (${detail(cleanupError)}).`);
-      }
-      throw err;
-    }
-  }
-
   return { id, name };
 }

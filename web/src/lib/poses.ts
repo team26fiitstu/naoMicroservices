@@ -1,7 +1,15 @@
 import { wordPattern } from "@/lib/text";
+import { api } from "@/lib/api";
 
 // Pose command from robot API
 export type PoseCommand = { name: string };
+
+export async function listPoses(): Promise<PoseCommand[]> {
+  const data = await api<{ commands?: string[] } | string[]>("/commands");
+  const names = Array.isArray(data) ? data : data.commands;
+  if (!Array.isArray(names)) throw new Error("Invalid robot command list");
+  return names.map((name) => ({ name }));
+}
 
 // Slovak labels of robot pose commands
 export const POSE_LABELS: Record<string, string> = {
@@ -17,6 +25,9 @@ export const POSE_LABELS: Record<string, string> = {
 };
 
 export const poseLabel = (name: string) => POSE_LABELS[name] ?? name;
+
+export const poseOptionLabel = (name: string) =>
+  `${poseLabel(name)}${name === "sit" || name === "crouch" ? " (hýbe nohami)" : ""}`;
 
 // Spoken forms of pose commands, Slovak and English
 const POSE_ALIASES: [string, string][] = [

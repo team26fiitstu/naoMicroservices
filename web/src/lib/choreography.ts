@@ -1,7 +1,16 @@
 import { api } from "@/lib/api";
 
-// state is exercise placed in graph, same exercise allowed in several states, x and y only for editor
-export type ChoreographyState = { id: string; exercise_id: string; label: string; x: number; y: number };
+export type ChoreographyVoiceLine = { text: string; lang: string; speed: number };
+export type ChoreographyState = {
+  id: string;
+  exercise_id?: string;
+  pose?: string;
+  voice_line?: ChoreographyVoiceLine;
+  label: string;
+  x: number;
+  y: number;
+};
+export type ActionStateContent = { pose?: string; voice_line?: ChoreographyVoiceLine };
 type Transition = { id: string; from: string; to: string; label: string };
 
 export type Choreography = {
@@ -53,6 +62,20 @@ function uniqueLabel(items: { label: string }[], base: string) {
 export function newState(states: ChoreographyState[], exerciseId: string, label: string): ChoreographyState {
   const last = Math.max(0, ...states.map((s) => Number(s.id.match(/^s(\d+)$/)?.[1] ?? 0)));
   return { id: `s${last + 1}`, exercise_id: exerciseId, label: uniqueLabel(states, label), ...nextStatePosition(states) };
+}
+
+export function newActionState(
+  states: ChoreographyState[],
+  content: ActionStateContent,
+  label: string,
+): ChoreographyState {
+  const last = Math.max(0, ...states.map((s) => Number(s.id.match(/^s(\d+)$/)?.[1] ?? 0)));
+  return {
+    id: `s${last + 1}`,
+    ...content,
+    label: uniqueLabel(states, label),
+    ...nextStatePosition(states),
+  };
 }
 
 // next id after highest tN, label numbered like state labels

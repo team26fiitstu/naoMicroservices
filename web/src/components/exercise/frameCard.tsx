@@ -47,11 +47,8 @@ export function FrameCard({
     <FrameMenu
       poses={poses}
       busy={inserting || deleting}
-      language={voice.language}
-      speed={voice.speed}
       onInsertBefore={onInsertBefore}
       onInsertAfter={onInsertAfter}
-      onVoiceChange={voice.changeVoice}
       onDelete={() => setConfirmDelete(true)}
     />
   );

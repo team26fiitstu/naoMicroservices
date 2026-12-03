@@ -20,6 +20,7 @@ import uuid
 import json
 import tempfile
 import threading
+from urllib.parse import quote
 
 from flask import Flask, request, jsonify
 import requests
@@ -36,6 +37,7 @@ SET_POSE_URL = "http://%s:5000/setting_pose/setPose" % service_host("naorobotapi
 VOICE_LINES_URL = "http://%s:5000/voiceLines/applyVoiceLine" % service_host("naorobotapi")
 ROBOT_RESERVATION_URL = "http://%s:5000/control/reservation" % service_host("naorobotapi")
 EXERCISE_CONFIG_URL = "http://%s:7001" % service_host("exercise-config-service")
+VOICE_COMMAND_API_URL = "http://%s:8000" % service_host("voicecommandapi")
 _robot_run_context = threading.local()
 
 # name of unnamed exercise, Slovak UI
@@ -238,6 +240,67 @@ def play_exercise(exercise_id, repetitions_override=None, stop_on_error=False,
                 if stop_on_error and item["status"] == "error":
                     return playback_result(exercise_id, repetitions, frames, results), None
     return playback_result(exercise_id, repetitions, frames, results), None
+
+
+def fetch_robot_pose(pose_name):
+    """Resolve a registered pose to the angles sent to the robot."""
+    try:
+        resp = request_with_retries(
+            "GET", f"{VOICE_COMMAND_API_URL}/pose/{quote(pose_name, safe='')}", timeout=10,
+        )
+        if resp.status_code == 404:
+            return None, ({"error": f"unknown robot pose '{pose_name}'"}, 400)
+        resp.raise_for_status()
+        angles = resp.json().get("angles")
+    except (requests.RequestException, ValueError, AttributeError) as exc:
+        return None, ({"error": "failed to fetch robot pose", "detail": str(exc)}, 502)
+    if not isinstance(angles, list) or not angles:
+        return None, ({"error": "invalid robot pose response"}, 502)
+    return angles, None
+
+
+def play_direct_state(state, cancelled=None):
+    """Speak the state's voice line, then perform its registered pose."""
+    angles = None
+    if state.get("pose"):
+        angles, error = fetch_robot_pose(state["pose"])
+        if error:
+            return None, error
+
+    actions = []
+    voice_line = state.get("voice_line")
+    if voice_line:
+        actions.append(("voice", {
+            "extractedText": voice_line["text"],
+            "lang": voice_line["lang"],
+            "speed": voice_line["speed"],
+        }, call_nao_voice_lines))
+    if angles:
+        actions.append(("pose", angles, call_nao_set_pose))
+
+    results = []
+    for kind, payload, sender in actions:
+        if cancelled and cancelled():
+            break
+        item = {"rep": 0, "type": kind, "state_id": state["id"]}
+        try:
+            robot_result = sender(payload)
+            if not isinstance(robot_result, dict) or robot_result.get("success") is not True:
+                raise RuntimeError("robot did not confirm success")
+            item["status"] = "ok"
+        except (requests.RequestException, RuntimeError) as exc:
+            item.update(status="error", detail=str(exc))
+        results.append(item)
+        if item["status"] == "error":
+            break
+
+    return {
+        "state_id": state["id"],
+        "repetitions": 1,
+        "frames_per_rep": 1,
+        "total_poses_sent": len(results),
+        "results": results,
+    }, None
 
 
 def playback_result(exercise_id, repetitions, frames, results):
@@ -512,7 +575,9 @@ def _load_graph(choreography_id):
 def _play_choreography_state(run_id, target, cancelled):
     _robot_run_context.token = run_id
     try:
-        return play_exercise(target, stop_on_error=True, cancelled=cancelled)
+        if target.get("exercise_id"):
+            return play_exercise(target["exercise_id"], stop_on_error=True, cancelled=cancelled)
+        return play_direct_state(target, cancelled=cancelled)
     finally:
         del _robot_run_context.token
 
