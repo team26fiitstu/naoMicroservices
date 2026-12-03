@@ -11,11 +11,12 @@ type Props = {
   mode: "voice" | "pose";
   onCreated: (content: ActionStateContent) => Promise<boolean>;
   onError: (action: string, err: unknown) => void;
+  onInfo: (message: string) => void;
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
 };
 
-export function ActionStateForm({ mode, onCreated, onError, busy, onBusyChange }: Props) {
+export function ActionStateForm({ mode, onCreated, onError, onInfo, busy, onBusyChange }: Props) {
   const [pose, setPose] = useState("");
   const [text, setText] = useState("");
   const [language, setLanguage] = useState(DEFAULT_SPEECH_LANGUAGE);
@@ -25,17 +26,21 @@ export function ActionStateForm({ mode, onCreated, onError, busy, onBusyChange }
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (mode !== "pose") return;
     listPoses().then(setPoses).catch(setLoadingError);
-  }, []);
+  }, [mode]);
 
   const create = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const voiceText = text.trim();
-    const content: ActionStateContent = {
-      ...(pose ? { pose } : {}),
-      ...(voiceText ? { voice_line: { text: voiceText, lang: language, speed } } : {}),
-    };
-    if ((mode === "pose" && !pose) || (mode === "voice" && !voiceText)) return;
+    let content: ActionStateContent;
+    if (mode === "pose") {
+      if (!pose) return;
+      content = { pose };
+    } else {
+      if (!voiceText) return;
+      content = { voice_line: { text: voiceText, lang: language, speed } };
+    }
 
     setSaving(true);
     onBusyChange(true);
@@ -54,51 +59,46 @@ export function ActionStateForm({ mode, onCreated, onError, busy, onBusyChange }
     }
   };
 
-  const options = [
-    { value: "none", label: "Bez pózy" },
-    ...(poses ?? []).map(({ name }) => ({ value: name, label: poseOptionLabel(name) })),
-  ];
-
   return (
     <form className="space-y-3" onSubmit={create}>
-      {(mode === "pose" || mode === "voice") && (
+      {mode === "pose" && (
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-muted-foreground">
-            Póza robota{mode === "voice" ? " (nepovinná)" : ""}
-          </p>
           <Select
-            value={pose || "none"}
-            onValueChange={(value) => setPose(value === "none" ? "" : value)}
-            options={options}
+            value={pose}
+            onValueChange={setPose}
+            options={(poses ?? []).map(({ name }) => ({ value: name, label: poseOptionLabel(name) }))}
             placeholder="Vyberte pózu…"
             label="Póza robota"
-            disabled={busy || saving || !poses}
+            disabled={busy || saving || !poses?.length}
           />
           {!poses && !loadingError && <p className="text-xs text-muted-foreground">Načítavam pózy…</p>}
           {loadingError !== null && <p className="text-xs text-destructive">Pózy sa nepodarilo načítať.</p>}
         </div>
       )}
 
-      <VoiceLineFields
-        id={`action-voice-${mode}`}
-        value={text}
-        language={language}
-        speed={speed}
-        onChange={setText}
-        onVoiceChange={(nextLanguage, nextSpeed) => {
-          setLanguage(nextLanguage);
-          setSpeed(nextSpeed);
-        }}
-        onError={onError}
-        disabled={busy || saving}
-      />
+      {mode === "voice" && (
+        <VoiceLineFields
+          id="action-voice"
+          value={text}
+          language={language}
+          speed={speed}
+          onChange={setText}
+          onVoiceChange={(nextLanguage, nextSpeed) => {
+            setLanguage(nextLanguage);
+            setSpeed(nextSpeed);
+          }}
+          onError={onError}
+          onInfo={onInfo}
+          disabled={busy || saving}
+        />
+      )}
 
       <Button
         size="sm"
         type="submit"
         disabled={
           busy || saving ||
-          (mode === "pose" && (!pose || !poses)) ||
+          (mode === "pose" && (!pose || !poses?.length)) ||
           (mode === "voice" && !text.trim())
         }
       >

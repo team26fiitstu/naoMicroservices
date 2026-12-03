@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, Square } from "lucide-react";
+import { Loader2, Mic, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,6 +15,9 @@ type Props = {
   onVoiceChange: (language: string, speed: number) => void;
   onCommit?: (value: string, language: string, speed: number) => void;
   onError: (action: string, err: unknown) => void;
+  onInfo?: (message: string) => void;
+  onSay?: () => void;
+  saying?: boolean;
   saved?: boolean;
   disabled?: boolean;
 };
@@ -30,6 +33,9 @@ export function VoiceLineFields({
   onVoiceChange,
   onCommit,
   onError,
+  onInfo,
+  onSay,
+  saying,
   saved,
   disabled,
 }: Props) {
@@ -69,10 +75,13 @@ export function VoiceLineFields({
           method: "POST",
           json: { audio_file: audio, model: "large-v1" },
         });
-        if (translation) {
-          const next = value.trim() ? `${value.trim()} ${translation}` : translation;
+        const recognized = translation?.trim();
+        if (recognized) {
+          const next = value.trim() ? `${value.trim()} ${recognized}` : recognized;
           onChange(next);
           onCommit?.(next, language, speed);
+        } else {
+          onInfo?.("Nič sa nerozpoznalo.");
         }
       } catch (err) {
         onError("Prepis reči zlyhal", err);
@@ -135,6 +144,19 @@ export function VoiceLineFields({
         <span className="truncate text-[11px] text-muted-foreground" aria-live="polite">
           {dictation === "recording" ? "Nahrávam…" : dictation === "transcribing" ? "Prepisujem…" : saved ? "Uložené" : ""}
         </span>
+        {onSay && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto shrink-0"
+            onClick={onSay}
+            disabled={disabled || dictation !== "idle" || saying}
+          >
+            {saying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+            Povedz
+          </Button>
+        )}
       </div>
     </div>
   );

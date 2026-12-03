@@ -18,6 +18,7 @@ type Props = {
   onAddNew: (exercise: ExerciseRef) => Promise<boolean>;
   onAddAction: (content: ActionStateContent) => Promise<boolean>;
   onError: (action: string, err: unknown) => void;
+  onInfo: (message: string) => void;
   onReject: () => void;
   onAdded: () => void;
   onClose: () => void;
@@ -26,8 +27,8 @@ type Props = {
   onBusyChange: (busy: boolean) => void;
 };
 
-// new state from saved exercise, or from new videos and images, each file own state
-export function AddStatePanel({ mode, exercises, onAddExisting, onAddNew, onAddAction, onError, onReject, onAdded, onClose, busy, onBusyChange }: Props) {
+// Existing/new exercise choices share the original panel; direct action modes have focused forms.
+export function AddStatePanel({ mode, exercises, onAddExisting, onAddNew, onAddAction, onError, onInfo, onReject, onAdded, onClose, busy, onBusyChange }: Props) {
   const [exerciseId, setExerciseId] = useState("");
 
   const addExisting = async () => {
@@ -37,44 +38,49 @@ export function AddStatePanel({ mode, exercises, onAddExisting, onAddNew, onAddA
   };
 
   const title = {
-    existing: "Pridať existujúce cvičenie",
-    new: "Vytvoriť cvičenie",
+    exercise: "Pridať stav",
     voice: "Pridať hlasovú repliku",
     pose: "Pridať pózu robota",
   }[mode];
 
   return (
     <Panel title={title} onClose={onClose} closeDisabled={busy}>
-      {mode === "existing" && (
-        <div className="flex flex-wrap gap-2">
-          <ExerciseSelect
-            className="max-w-sm"
-            exercises={exercises}
-            value={exerciseId}
-            onValueChange={setExerciseId}
-            placeholder="Vyberte cvičenie…"
-            emptyText="Zatiaľ žiadne cvičenia"
-          />
-          <Button size="sm" onClick={addExisting} disabled={!exerciseId || busy}>
-            <Plus className="h-3.5 w-3.5" />
-            Pridať
-          </Button>
-        </div>
-      )}
+      {mode === "exercise" && (
+        <>
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">Existujúce cvičenie</p>
+            <div className="flex flex-wrap gap-2">
+              <ExerciseSelect
+                className="max-w-sm"
+                exercises={exercises}
+                value={exerciseId}
+                onValueChange={setExerciseId}
+                placeholder="Vyberte cvičenie…"
+                emptyText="Zatiaľ žiadne cvičenia"
+              />
+              <Button size="sm" onClick={addExisting} disabled={!exerciseId || busy}>
+                <Plus className="h-3.5 w-3.5" />
+                Pridať
+              </Button>
+            </div>
+          </div>
 
-      {mode === "new" && (
-        <NewExerciseForm
-          submitLabel="Vytvoriť a pridať"
-          onCreated={async (exercise, many) => {
-            const added = await onAddNew(exercise);
-            if (added && !many) onAdded();
-            return added;
-          }}
-          failedText="Stav sa nepodarilo uložiť."
-          onError={onError}
-          onReject={onReject}
-          onBusyChange={onBusyChange}
-        />
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">Nové cvičenie</p>
+            <NewExerciseForm
+              submitLabel="Vytvoriť a pridať"
+              onCreated={async (exercise, many) => {
+                const added = await onAddNew(exercise);
+                if (added && !many) onAdded();
+                return added;
+              }}
+              failedText="Stav sa nepodarilo uložiť."
+              onError={onError}
+              onReject={onReject}
+              onBusyChange={onBusyChange}
+            />
+          </div>
+        </>
       )}
 
       {(mode === "voice" || mode === "pose") && (
@@ -86,6 +92,7 @@ export function AddStatePanel({ mode, exercises, onAddExisting, onAddNew, onAddA
             return added;
           }}
           onError={onError}
+          onInfo={onInfo}
           busy={busy}
           onBusyChange={onBusyChange}
         />

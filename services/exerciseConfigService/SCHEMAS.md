@@ -75,12 +75,11 @@ State fields:
 - Either an exercise reference or direct robot actions:
   - `exercise_id`: ID of an existing exercise (eight lowercase hexadecimal
     characters), for exercise-backed states.
-  - `pose`: robot command name, such as `wave`.
+  - `pose`: robot command name, such as `wave`, for a pose-only state.
   - `voice_line`: object with `text`, `lang` (`English`, `Czech`, `Chinese`,
-    or `Russian`), and `speed` (25, 50, 75, or 100).
-    A direct-action state must have `pose`, `voice_line`, or both; speech plays
-    before the pose. Direct-action states do not create or reference an
-    exercise.
+    or `Russian`), and `speed` (25, 50, 75, or 100), for a voice-only state.
+    A state contains exactly one of `exercise_id`, `pose`, or `voice_line`.
+    Pose and voice-line states do not create or reference an exercise.
 - `label`: non-blank display label, unique within the graph after trimming
   surrounding whitespace.
 - `x` and `y`: editor coordinates.

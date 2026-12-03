@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getChoreography, newActionState, newState, newTransition, saveChoreography, type ActionStateContent, type Choreography } from "@/lib/choreography";
+import { getChoreography, newActionState, newState, newTransition, saveChoreography, type ActionStateContent, type Choreography, type ChoreographyState } from "@/lib/choreography";
 import { exerciseDisplayName } from "@/lib/exerciseName";
 import { listExercises, type ExerciseRef, type ExerciseSummary } from "@/lib/exercises";
 import { poseLabel } from "@/lib/poses";
@@ -86,22 +86,33 @@ export function useChoreography(id: string) {
   const updateActionState = (stateId: string, content: ActionStateContent) =>
     update((g) => ({
       ...g,
-      states: g.states.map((state) => state.id === stateId
-        ? { ...state, pose: content.pose, voice_line: content.voice_line }
-        : state),
+      states: g.states.map((state) => {
+        if (state.id !== stateId || state.exercise_id) return state;
+        const base = { id: state.id, label: state.label, x: state.x, y: state.y };
+        if (content.pose) return { ...base, pose: content.pose };
+        if (content.voice_line) return { ...base, voice_line: content.voice_line };
+        throw new Error("Action state content must contain a pose or voice line.");
+      }),
     }));
 
   const changeExercise = (stateId: string, exerciseId: string) =>
-    update((g) => ({ ...g, states: g.states.map((s) => (s.id === stateId ? { ...s, exercise_id: exerciseId } : s)) }));
+    update((g) => ({
+      ...g,
+      states: g.states.map((state) => state.id === stateId
+        ? { id: state.id, label: state.label, x: state.x, y: state.y, exercise_id: exerciseId }
+        : state),
+    }));
 
   // copy with same exercise, label numbered, transitions not copied
   const duplicateState = (stateId: string) =>
     update((g) => {
       const state = g.states.find((s) => s.id === stateId);
       if (!state) return g;
-      const copy = state.exercise_id
-        ? newState(g.states, state.exercise_id, state.label)
-        : newActionState(g.states, { pose: state.pose, voice_line: state.voice_line }, state.label);
+      let copy: ChoreographyState;
+      if (state.exercise_id) copy = newState(g.states, state.exercise_id, state.label);
+      else if (state.pose) copy = newActionState(g.states, { pose: state.pose }, state.label);
+      else if (state.voice_line) copy = newActionState(g.states, { voice_line: state.voice_line }, state.label);
+      else throw new Error("State content is missing.");
       return { ...g, states: [...g.states, copy] };
     });
 

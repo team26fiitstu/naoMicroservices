@@ -23,11 +23,13 @@ Choreography document:
     "initial_state": "s1",
     "states": [
       {"id": "s1", "exercise_id": "da48eac8", "label": "Pohyb 1", "x": 120, "y": 80},
-      {"id": "s2", "pose": "wave", "voice_line": {"text": "Ahoj", "lang": "Czech", "speed": 100},
-       "label": "Zamávaj", "x": 120, "y": 240}
+      {"id": "s2", "pose": "wave", "label": "Zamávaj", "x": 120, "y": 240},
+      {"id": "s3", "voice_line": {"text": "Ahoj", "lang": "Czech", "speed": 100},
+       "label": "Ahoj", "x": 360, "y": 240}
     ],
     "transitions": [
-      {"id": "t1", "from": "s1", "to": "s2", "label": "Pohyb 1 hotovy"}
+      {"id": "t1", "from": "s1", "to": "s2", "label": "Pohyb 1 hotovy"},
+      {"id": "t2", "from": "s2", "to": "s3", "label": "Zamávaj hotovy"}
     ],
     "created_at": "...",
     "updated_at": "..."

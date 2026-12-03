@@ -7,7 +7,7 @@ export type PoseCommand = { name: string };
 export async function listPoses(): Promise<PoseCommand[]> {
   const data = await api<{ commands?: string[] } | string[]>("/commands");
   const names = Array.isArray(data) ? data : data.commands;
-  if (!Array.isArray(names)) throw new Error("Invalid robot command list");
+  if (!Array.isArray(names)) throw new Error("Zoznam príkazov robota nie je platný.");
   return names.map((name) => ({ name }));
 }
 
@@ -26,8 +26,10 @@ export const POSE_LABELS: Record<string, string> = {
 
 export const poseLabel = (name: string) => POSE_LABELS[name] ?? name;
 
+export const LEG_MOVING_POSES = new Set(["sit", "crouch"]);
+
 export const poseOptionLabel = (name: string) =>
-  `${poseLabel(name)}${name === "sit" || name === "crouch" ? " (hýbe nohami)" : ""}`;
+  `${poseLabel(name)}${LEG_MOVING_POSES.has(name) ? " (hýbe nohami)" : ""}`;
 
 // Spoken forms of pose commands, Slovak and English
 const POSE_ALIASES: [string, string][] = [

@@ -44,6 +44,7 @@ function ChoreographyView({ id }: { id: string }) {
     (action: string, err: unknown) => showStatus("error", failureText(action, err)),
     [showStatus],
   );
+  const reportInfo = useCallback((message: string) => showStatus("info", message), [showStatus]);
   const exerciseById = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises]);
   // state opened as its exercise
   const openExercise = (stateId: string) => {
@@ -137,6 +138,7 @@ function ChoreographyView({ id }: { id: string }) {
           onAddNew={choreography.addNewExercise}
           onAddAction={choreography.addActionState}
           onError={reportError}
+          onInfo={reportInfo}
           onReject={() => showStatus("error", "Vyberte video alebo obrázok.")}
           onAdded={() => setAddMode(null)}
           onClose={() => setAddMode(null)}
@@ -196,6 +198,7 @@ function ChoreographyView({ id }: { id: string }) {
                 onChangeExercise={choreography.changeExercise}
                 onUpdateAction={choreography.updateActionState}
                 onError={reportError}
+                onInfo={reportInfo}
                 onDuplicate={choreography.duplicateState}
                 onRemove={requestRemoveState}
               />

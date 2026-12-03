@@ -122,6 +122,12 @@ class ChoreographyRoutes(OfflineCase):
                 {**base_doc["states"][0], "pose": "wave"},
                 base_doc["states"][1],
             ]},
+            "pose and voice line together": {**base_doc, "states": [
+                {"id": "s1", "pose": "wave",
+                 "voice_line": {"text": "Hello", "lang": "English", "speed": 100},
+                 "label": "Hello", "x": 0, "y": 0},
+                base_doc["states"][1],
+            ]},
             "path-traversal exercise_id": {**base_doc, "states": [
                 {"id": "s1", "exercise_id": "../outside", "label": "Escape", "x": 0, "y": 0},
                 base_doc["states"][1],
@@ -216,9 +222,7 @@ class ChoreographyRoutes(OfflineCase):
         doc["states"] = [
             {"id": "s1", "voice_line": {"text": "Ahoj robot", "lang": "Czech", "speed": 75},
              "label": "Ahoj robot", "x": 0, "y": 0},
-            {"id": "s2", "pose": "wave",
-             "voice_line": {"text": "Hello", "lang": "English", "speed": 100},
-             "label": "Zamávaj", "x": 240, "y": 0},
+            {"id": "s2", "pose": "wave", "label": "Zamávaj", "x": 240, "y": 0},
         ]
         created = self.client.post("/choreography/create", json=doc)
         self.assertEqual(created.status_code, 201, created.json)
@@ -227,6 +231,7 @@ class ChoreographyRoutes(OfflineCase):
         self.assertEqual(states[0]["voice_line"]["text"], "Ahoj robot")
         self.assertNotIn("exercise_id", states[1])
         self.assertEqual(states[1]["pose"], "wave")
+        self.assertNotIn("voice_line", states[1])
         self.assertEqual(len(self.client.get("/exercise/list").json), 1)
 
         updated_doc = {**doc, "states": [dict(state) for state in states]}

@@ -1,9 +1,9 @@
 import { DropdownMenu } from "radix-ui";
-import { BookOpen, ChevronDown, FilePlus2, Mic, PersonStanding, Plus } from "lucide-react";
+import { BookOpen, ChevronDown, Mic, PersonStanding, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MENU_CONTENT, MENU_ITEM } from "@/components/ui/menu";
 
-export type AddStateMode = "existing" | "new" | "voice" | "pose";
+export type AddStateMode = "exercise" | "voice" | "pose";
 
 type Props = {
   disabled?: boolean;
@@ -11,10 +11,9 @@ type Props = {
 };
 
 const OPTIONS = [
-  { mode: "existing", label: "Existujúce cvičenie", icon: BookOpen },
-  { mode: "new", label: "Nové cvičenie (video alebo obrázok)", icon: FilePlus2 },
+  { mode: "exercise", label: "Cvičenie", icon: BookOpen },
   { mode: "voice", label: "Hlasová replika", icon: Mic },
-  { mode: "pose", label: "Existujúca póza robota", icon: PersonStanding },
+  { mode: "pose", label: "Póza robota", icon: PersonStanding },
 ] as const;
 
 export function AddStateMenu({ disabled, onSelect }: Props) {

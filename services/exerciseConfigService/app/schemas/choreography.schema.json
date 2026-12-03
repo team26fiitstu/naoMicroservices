@@ -74,8 +74,12 @@
           "not": {"anyOf": [{"required": ["pose"]}, {"required": ["voice_line"]}]}
         },
         {
-          "anyOf": [{"required": ["pose"]}, {"required": ["voice_line"]}],
-          "not": {"required": ["exercise_id"]}
+          "required": ["pose"],
+          "not": {"anyOf": [{"required": ["exercise_id"]}, {"required": ["voice_line"]}]}
+        },
+        {
+          "required": ["voice_line"],
+          "not": {"anyOf": [{"required": ["exercise_id"]}, {"required": ["pose"]}]}
         }
       ],
       "properties": {

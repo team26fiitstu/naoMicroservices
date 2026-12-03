@@ -1,16 +1,18 @@
 import { api } from "@/lib/api";
 
 export type ChoreographyVoiceLine = { text: string; lang: string; speed: number };
-export type ChoreographyState = {
+type StateBase = {
   id: string;
-  exercise_id?: string;
-  pose?: string;
-  voice_line?: ChoreographyVoiceLine;
   label: string;
   x: number;
   y: number;
 };
-export type ActionStateContent = { pose?: string; voice_line?: ChoreographyVoiceLine };
+export type ChoreographyState = StateBase & (
+  | { exercise_id: string; pose?: never; voice_line?: never }
+  | { exercise_id?: never; pose: string; voice_line?: never }
+  | { exercise_id?: never; pose?: never; voice_line: ChoreographyVoiceLine }
+);
+export type ActionStateContent = { pose: string; voice_line?: never } | { pose?: never; voice_line: ChoreographyVoiceLine };
 type Transition = { id: string; from: string; to: string; label: string };
 
 export type Choreography = {
@@ -58,10 +60,14 @@ function uniqueLabel(items: { label: string }[], base: string) {
   }
 }
 
+function newStateIdentityAndPosition(states: ChoreographyState[], label: string) {
+  const last = Math.max(0, ...states.map((s) => Number(s.id.match(/^s(\d+)$/)?.[1] ?? 0)));
+  return { id: `s${last + 1}`, label: uniqueLabel(states, label), ...nextStatePosition(states) };
+}
+
 // next id after highest sN, label numbered when taken
 export function newState(states: ChoreographyState[], exerciseId: string, label: string): ChoreographyState {
-  const last = Math.max(0, ...states.map((s) => Number(s.id.match(/^s(\d+)$/)?.[1] ?? 0)));
-  return { id: `s${last + 1}`, exercise_id: exerciseId, label: uniqueLabel(states, label), ...nextStatePosition(states) };
+  return { ...newStateIdentityAndPosition(states, label), exercise_id: exerciseId };
 }
 
 export function newActionState(
@@ -69,12 +75,9 @@ export function newActionState(
   content: ActionStateContent,
   label: string,
 ): ChoreographyState {
-  const last = Math.max(0, ...states.map((s) => Number(s.id.match(/^s(\d+)$/)?.[1] ?? 0)));
   return {
-    id: `s${last + 1}`,
+    ...newStateIdentityAndPosition(states, label),
     ...content,
-    label: uniqueLabel(states, label),
-    ...nextStatePosition(states),
   };
 }
 

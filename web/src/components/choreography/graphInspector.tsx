@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeftRight, ArrowRight, ArrowUpRight, Copy, Film, Flag, Trash2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Copy, Film, Flag, Gauge, Languages, PersonStanding, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { MetaItem, MetaRow } from "@/components/ui/meta";
@@ -11,6 +11,7 @@ import { stateLabel, type ActionStateContent, type Choreography, type GraphSelec
 import { exerciseDisplayName } from "@/lib/exerciseName";
 import type { ExerciseSummary } from "@/lib/exercises";
 import { pluralSk } from "@/lib/plural";
+import { poseLabel } from "@/lib/poses";
 
 type Props = {
   graph: Choreography;
@@ -25,12 +26,13 @@ type Props = {
   onChangeExercise: (stateId: string, exerciseId: string) => void;
   onUpdateAction: (stateId: string, content: ActionStateContent) => Promise<boolean>;
   onError: (action: string, err: unknown) => void;
+  onInfo: (message: string) => void;
   onDuplicate: (stateId: string) => void;
   onRemove: (stateId: string) => void;
 };
 
 // side panel with everything about selected state or transition, graph shows only labels
-export function GraphInspector({ graph, selection, exercises, onRename, onRenameTransition, onRemoveTransition, onOpen, onSetInitial, onChangeExercise, onUpdateAction, onError, onDuplicate, onRemove }: Props) {
+export function GraphInspector({ graph, selection, exercises, onRename, onRenameTransition, onRemoveTransition, onOpen, onSetInitial, onChangeExercise, onUpdateAction, onError, onInfo, onDuplicate, onRemove }: Props) {
   // id of state with open exercise picker, other selected state closes it
   const [changing, setChanging] = useState<string | null>(null);
   const state = selection?.kind === "state" ? graph.states.find((s) => s.id === selection.id) : undefined;
@@ -45,6 +47,21 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
       <Card className="gap-5 p-(--layout-gap)">
         <NameInput name={state.label} label="Názov stavu" onRename={(label) => onRename(state.id, label)} />
         <div className="space-y-1.5">
+          {state.pose && (
+            <p className="flex items-center gap-1.5 text-sm text-foreground">
+              <PersonStanding className="h-4 w-4 shrink-0 text-muted-foreground" />
+              {poseLabel(state.pose)}
+            </p>
+          )}
+          {state.voice_line && (
+            <div className="space-y-1.5">
+              <p className="whitespace-pre-wrap break-words text-sm text-foreground">{state.voice_line.text}</p>
+              <MetaRow>
+                <MetaItem icon={Languages}>{state.voice_line.lang}</MetaItem>
+                <MetaItem icon={Gauge}>{state.voice_line.speed} %</MetaItem>
+              </MetaRow>
+            </div>
+          )}
           {exercise && (
             // exercise behind state, same exercise may be in several states
             <button
@@ -64,14 +81,9 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
           </MetaRow>
         </div>
         <div className="flex flex-col gap-2">
-          <Button size="sm" variant="outline" onClick={() => onSetInitial(state.id)} disabled={initial}>
-            <Flag className="h-3.5 w-3.5" />
-            Nastaviť ako počiatočný
-          </Button>
           {state.exercise_id ? (
             <>
               <Button size="sm" variant={changing === state.id ? "secondary" : "outline"} onClick={() => setChanging(changing === state.id ? null : state.id)}>
-                <ArrowLeftRight className="h-3.5 w-3.5" />
                 Zmeniť cvičenie
               </Button>
               {changing === state.id && (
@@ -91,10 +103,16 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
             <ActionStateEditor
               key={`${state.id}-${state.pose ?? ""}-${JSON.stringify(state.voice_line ?? null)}`}
               state={state}
+              mode={state.pose ? "pose" : "voice"}
               onSave={(content) => onUpdateAction(state.id, content)}
               onError={onError}
+              onInfo={onInfo}
             />
           )}
+          <Button size="sm" variant="outline" onClick={() => onSetInitial(state.id)} disabled={initial}>
+            <Flag className="h-3.5 w-3.5" />
+            Nastaviť ako počiatočný
+          </Button>
           <Button size="sm" variant="outline" onClick={() => onDuplicate(state.id)}>
             <Copy className="h-3.5 w-3.5" />
             Duplikovať

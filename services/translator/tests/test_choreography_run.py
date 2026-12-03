@@ -602,7 +602,7 @@ class ChoreographyRun(OfflineCase):
             self.wait_status(self.run_id, "waiting")
         self.assertEqual(self.calls, [("voice", {"text": "hello"}), ("pose", [1])])
 
-    def test_direct_voice_and_pose_states_play_without_exercise_and_in_order(self):
+    def test_direct_voice_and_pose_states_play_without_exercise(self):
         direct_graph = graph()
         direct_graph["states"] = [
             {
@@ -614,7 +614,6 @@ class ChoreographyRun(OfflineCase):
                 "id": SECOND_STATE,
                 "label": "Zamávaj",
                 "pose": "wave",
-                "voice_line": {"text": "Hello", "lang": "English", "speed": 100},
             },
         ]
 
@@ -639,9 +638,18 @@ class ChoreographyRun(OfflineCase):
 
         self.assertEqual(self.calls, [
             ("voice", {"extractedText": "Ahoj", "lang": "Czech", "speed": 75}),
-            ("voice", {"extractedText": "Hello", "lang": "English", "speed": 100}),
             ("pose", [0.2, 0.3]),
         ])
+
+    def test_direct_state_rejects_mixed_voice_and_pose(self):
+        result, failure = translator.play_direct_state({
+            "id": FIRST_STATE,
+            "pose": "wave",
+            "voice_line": {"text": "Ahoj", "lang": "Czech", "speed": 75},
+        })
+        self.assertIsNone(result)
+        self.assertEqual(failure, ({"error": "direct state must contain exactly one action"}, 400))
+        self.assertEqual(self.calls, [])
 
     def test_frame_without_voice_or_pose_is_empty(self):
         with patch.object(translator, "request_with_retries", side_effect=lambda method, url, **kw: response(graph()) if "/choreography/" in url else response([{"frame_index": 0, "nao_angles": []}])):

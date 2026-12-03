@@ -260,22 +260,23 @@ def fetch_robot_pose(pose_name):
 
 
 def play_direct_state(state, cancelled=None):
-    """Speak the state's voice line, then perform its registered pose."""
-    angles = None
-    if state.get("pose"):
-        angles, error = fetch_robot_pose(state["pose"])
-        if error:
-            return None, error
+    """Play one direct voice-line or pose state."""
+    pose = state.get("pose")
+    voice_line = state.get("voice_line")
+    if bool(pose) == bool(voice_line):
+        return None, ({"error": "direct state must contain exactly one action"}, 400)
 
     actions = []
-    voice_line = state.get("voice_line")
     if voice_line:
         actions.append(("voice", {
             "extractedText": voice_line["text"],
             "lang": voice_line["lang"],
             "speed": voice_line["speed"],
         }, call_nao_voice_lines))
-    if angles:
+    else:
+        angles, error = fetch_robot_pose(pose)
+        if error:
+            return None, error
         actions.append(("pose", angles, call_nao_set_pose))
 
     results = []
