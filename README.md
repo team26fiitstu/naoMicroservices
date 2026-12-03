@@ -146,6 +146,16 @@ NAO_IP=host.docker.internal
 NAO_PORT=9559
 ```
 
+Simulated robot, without a robot or Choregraphe:
+
+```sh
+python3 scripts/fake_nao.py
+python3 scripts/fake_nao.py --battery 20 --overheat constant
+python3 scripts/fake_nao.py --config offline
+```
+
+All flags (battery, overheating joint, command time and failures, virtual or unreachable robot) and ready configs are described in [services/naoRobotAPI/README.md](services/naoRobotAPI/README.md#simulated-robot) and `--help`.
+
 Apply changes:
 
 ```docker compose -f docker-compose.dev.yml up -d naorobotapi```

@@ -70,6 +70,9 @@ dev-start: ## Start dev environment from existing images (no build)
 	@echo "  - exercise-config:    http://localhost:7001"
 	@echo "  - audio-to-text:      http://localhost:9901"
 
+dev-fake: ## Start whole stack with simulated NAO robot (usage: make dev-fake ARGS="--battery 20 --overheat constant")
+	python3 scripts/fake_nao.py $(ARGS)
+
 dev-start-%: ## Start a single service from existing image (usage: make dev-start-web)
 	docker compose -f docker-compose.dev.yml up -d $(call runtime_service,$*)
 
