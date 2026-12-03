@@ -124,8 +124,9 @@ python3 scripts/choreography_keyboard.py <choreography-id>
 The program loads state labels from the choreography API and starts the run
 through the translator API. Press `1`–`9` to signal the corresponding outgoing
 transition; `0` selects the tenth transition. API errors during the run are
-printed without sending a stop signal. Press `q` or Ctrl+C to stop the run. To
-use non-default API addresses, pass `--api-url http://host:7000` and
+printed without sending a stop signal. Press `q` or Ctrl+C to stop the run; the
+controller exits when it detects that the run was stopped elsewhere. To use
+non-default API addresses, pass `--api-url http://host:7000` and
 `--choreography-api-url http://host:7001`, or set `TRANSLATOR_API_URL` and
 `CHOREOGRAPHY_API_URL`.
 

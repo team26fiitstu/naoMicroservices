@@ -130,7 +130,7 @@ class TransitionKeyMapping(unittest.TestCase):
             item.args[1] for item in api_request.call_args_list[:-1]
         ])
 
-    def test_stopped_from_ui_run_does_not_exit_on_status_or_stop_conflict(self):
+    def test_refresh_of_stopped_run_exits_cleanly(self):
         request = patch.object(
             ApiClient,
             "request",
@@ -138,23 +138,47 @@ class TransitionKeyMapping(unittest.TestCase):
                 {"states": [{"id": "s1", "label": "Ready"}]},
                 {"run_id": "run-1", "status": "performing", "state_id": "s1"},
                 {"run_id": "run-1", "status": "stopped", "state_id": "s1"},
-                ApiError("API returned HTTP 409: run already stopped"),
-                {"run_id": "run-1", "status": "stopped"},
             ],
         )
         stdout = io.StringIO()
-        stderr = io.StringIO()
         with patch("scripts.choreography_keyboard.sys.stdin.isatty", return_value=True), \
-                patch("scripts.choreography_keyboard.read_key", side_effect=["q", "q"]), \
-                request, redirect_stdout(stdout), redirect_stderr(stderr):
+                patch("scripts.choreography_keyboard.read_key") as read, \
+                request, redirect_stdout(stdout):
             self.assertEqual(
                 run("aaaaaaaa", "http://localhost:7000", "http://localhost:7001"),
                 0,
             )
 
-        self.assertIn("API error: API returned HTTP 409", stderr.getvalue())
-        self.assertNotIn("may still be active", stderr.getvalue())
+        read.assert_not_called()
+        self.assertIn("Run stopped.", stdout.getvalue())
         self.assertNotIn("Wait for the current state to finish.", stdout.getvalue())
+
+    def test_q_after_ui_stop_409_checks_run_and_exits_successfully(self):
+        request = patch.object(
+            ApiClient,
+            "request",
+            side_effect=[
+                {"states": [{"id": "s1", "label": "Ready"}]},
+                {"run_id": "run-1", "status": "performing", "state_id": "s1"},
+                {"run_id": "run-1", "status": "waiting", "state_id": "s1"},
+                ApiError("API returned HTTP 409: run already stopped"),
+                {"run_id": "run-1", "status": "stopped", "state_id": "s1"},
+            ],
+        )
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with patch("scripts.choreography_keyboard.sys.stdin.isatty", return_value=True), \
+                patch("scripts.choreography_keyboard.read_key", return_value="q"), \
+                request as api_request, redirect_stdout(stdout), redirect_stderr(stderr):
+            self.assertEqual(
+                run("aaaaaaaa", "http://localhost:7000", "http://localhost:7001"),
+                0,
+            )
+
+        self.assertEqual(api_request.call_args_list[-2].args, ("POST", "/run/run-1/stop"))
+        self.assertEqual(api_request.call_args_list[-1].args, ("GET", "/run/run-1"))
+        self.assertIn("Run stopped.", stdout.getvalue())
+        self.assertIn("API error: API returned HTTP 409", stderr.getvalue())
 
 
 if __name__ == "__main__":

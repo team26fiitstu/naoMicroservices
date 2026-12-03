@@ -136,6 +136,20 @@ def request_during_run(client, method, path, payload=None):
         return None
 
 
+def stop_run(client, run_id):
+    stopped = request_during_run(client, "POST", f"/run/{run_id}/stop")
+    if stopped is not None:
+        print("Stop signal sent.")
+        return True
+
+    snapshot = request_during_run(client, "GET", f"/run/{run_id}")
+    if snapshot is not None and snapshot.get("status") == "stopped":
+        print("Run stopped.")
+        return True
+    print("Could not confirm stop; the run may still be active.", file=sys.stderr)
+    return False
+
+
 def run(choreography_id, api_url, choreography_api_url):
     if not sys.stdin.isatty():
         raise ApiError("Run this program in an interactive terminal")
@@ -158,6 +172,9 @@ def run(choreography_id, api_url, choreography_api_url):
                 last_refresh = time.monotonic()
                 if refreshed is not None:
                     snapshot = refreshed
+                    if snapshot.get("status") == "stopped":
+                        print("Run stopped.")
+                        return 0
             view = (
                 snapshot.get("state_id"),
                 snapshot.get("status"),
@@ -171,9 +188,7 @@ def run(choreography_id, api_url, choreography_api_url):
             if key is None:
                 continue
             if key.lower() == "q" or key == "\x03":
-                stopped = request_during_run(client, "POST", f"/run/{run_id}/stop")
-                if stopped is not None:
-                    print("Stop signal sent.")
+                if stop_run(client, run_id):
                     return 0
                 continue
             if key not in KEYS:
@@ -185,6 +200,9 @@ def run(choreography_id, api_url, choreography_api_url):
             if refreshed is None:
                 continue
             snapshot = refreshed
+            if snapshot.get("status") == "stopped":
+                print("Run stopped.")
+                return 0
             transition = transition_for_key(snapshot, key)
             if transition is None:
                 print(f"No transition is assigned to key {key} in this state.")
@@ -200,10 +218,7 @@ def run(choreography_id, api_url, choreography_api_url):
                     print(f"Sent transition: {transition.get('label', transition['id'])}")
     except KeyboardInterrupt:
         print()
-        if request_during_run(client, "POST", f"/run/{run_id}/stop") is not None:
-            print("Stop signal sent.")
-        else:
-            print("Could not confirm stop; the run may still be active.", file=sys.stderr)
+        stop_run(client, run_id)
         return 130
 
 
