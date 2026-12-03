@@ -51,7 +51,7 @@ SETTINGS = (
     ("NAO_FAKE_BATTERY", "battery_percent", 80.0, _number(0, 100), "battery at start, %"),
     ("NAO_FAKE_CHARGING", "charging", False, _flag, "1 charges about 1 % per minute, 0 drains about 0.5 % per minute"),
     ("NAO_FAKE_OVERHEAT", "overheat", "occasional", _choice("occasional", "constant", "off"),
-     "occasional heats the joint for about 20 s every 3 minutes, constant keeps it hot, off never"),
+     "occasional heats the joint for about 15 s every 3 minutes, constant keeps it hot, off never"),
     ("NAO_FAKE_OVERHEAT_JOINT", "overheat_joint", "RKneePitch", _joint, "joint that overheats"),
     ("NAO_FAKE_TIME_SCALE", "time_scale", 1.0, _number(0), "multiplies motion and speech time, 0 makes them instant"),
     ("NAO_FAKE_FAIL_RATE", "fail_rate", 0.0, _number(0, 1), "share of motion and speech commands that fail, 0 to 1"),

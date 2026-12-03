@@ -131,7 +131,7 @@ Each setting is a flag of the script and a `NAO_FAKE_*` variable:
 | --- | --- | --- | --- |
 | `--battery` | `NAO_FAKE_BATTERY` | battery at start, % | `80` |
 | `--charging` | `NAO_FAKE_CHARGING` | `1` charges about 1 % per minute, `0` drains about 0.5 % per minute | `0` |
-| `--overheat` | `NAO_FAKE_OVERHEAT` | `occasional` heats the joint for about 20 s every 3 minutes, `constant` keeps it hot, `off` never | `occasional` |
+| `--overheat` | `NAO_FAKE_OVERHEAT` | `occasional` heats the joint for about 15 s every 3 minutes, `constant` keeps it hot, `off` never | `occasional` |
 | `--overheat-joint` | `NAO_FAKE_OVERHEAT_JOINT` | joint that overheats | `RKneePitch` |
 | `--time-scale` | `NAO_FAKE_TIME_SCALE` | multiplies motion and speech time, `0` makes them instant | `1` |
 | `--fail-rate` | `NAO_FAKE_FAIL_RATE` | share of motion and speech commands that fail, 0 to 1 | `0` |

@@ -172,6 +172,9 @@ class Modules(FakeNaoCase):
         with self.assertRaises(SimulatedFailure):
             motion.angleInterpolation("HeadYaw", 1.0, 1.0, True)
         self.assertEqual(motion.getAngles("HeadYaw", True), [0.0])
+        with self.assertRaises(SimulatedFailure):
+            motion.stiffnessInterpolation("Body", 1.0, 1.0)
+        self.assertEqual(motion.getStiffnesses("HeadYaw"), [0.0])
 
 
 class Sensors(FakeNaoCase):
@@ -208,6 +211,15 @@ class Sensors(FakeNaoCase):
         self.make_robot(overheat="constant", overheat_joint="LElbowRoll")
         self.assertGreater(min(self.statuses("LElbowRoll")), 0)
         self.assertEqual(max(self.statuses(KNEE)), 0)
+
+    def test_overheat_reaches_warning_on_every_joint_whatever_its_normal_temperature(self):
+        # arms run cooler than legs, a fixed extra would stay below the warning there
+        for joint in JOINTS:
+            with self.subTest(joint=joint):
+                self.make_robot(overheat="constant", overheat_joint=joint)
+                self.assertGreater(min(self.statuses(joint)), 0)
+                self.make_robot(overheat_joint=joint)
+                self.assertGreater(max(self.statuses(joint)), 0)
 
     def test_battery_drains_or_charges_over_time(self):
         self.make_robot(battery=50)

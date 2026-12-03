@@ -27,7 +27,8 @@ WAVE_S = 40.0
 HEAT_PER_RAD_C = 3.0
 HEAT_DECAY_S = 120.0
 HEAT_MAX_C = 25.0
-OVERHEAT_EXTRA_C = 36.0
+# overheated joint reaches this whatever its normal temperature, between status 1 and 2
+OVERHEAT_PEAK_C = 76.0
 OVERHEAT_PERIOD_S = 180.0
 # NAO status 1 when joint gets hot, 2 when it limits stiffness
 STATUS_LEVELS_C = ((78.0, 2), (70.0, 1))
@@ -118,17 +119,19 @@ class SimulatedRobot(object):
         wave = WAVE_C * math.sin((now - self.started) / WAVE_S + fraction * 2 * math.pi)
         with self.lock:
             heat = self._heat_now(joint, now)[0]
-        return base + wave + heat + self._overheat(joint, now)
+        normal = base + heat
+        return normal + wave + self._overheat(joint, now) * max(0.0, OVERHEAT_PEAK_C - normal)
 
+    # share of the way to OVERHEAT_PEAK_C, 0 to 1
     def _overheat(self, joint, now):
         config = self.config
         if config.overheat == "off" or joint != config.overheat_joint:
             return 0.0
         if config.overheat == "constant":
-            return OVERHEAT_EXTRA_C
+            return 1.0
         # hot within first quarter of period, first time a third of period after start
         phase = ((now - self.started) / OVERHEAT_PERIOD_S - 1.0 / 3) % 1.0
-        return OVERHEAT_EXTRA_C * math.sin(phase * 4 * math.pi) if phase < 0.25 else 0.0
+        return math.sin(phase * 4 * math.pi) if phase < 0.25 else 0.0
 
     def temperature_status(self, joint, now=None):
         temperature = self.temperature(joint, now)

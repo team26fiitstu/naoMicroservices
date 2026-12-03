@@ -69,9 +69,10 @@ class ALMotion(Service):
 
     def stiffnessInterpolation(self, names, stiffnesses, times):
         joints = _joints(names)
-        for joint, value in zip(joints, _each(stiffnesses, len(joints))):
-            self.robot.stiffness[joint] = float(_last(value))
+        values = [float(_last(value)) for value in _each(stiffnesses, len(joints))]
+        # fails before changing, like angleInterpolation
         self._command("stiffnessInterpolation", _text(joints), max(_last(seconds) for seconds in _each(times, len(joints)) or [0]))
+        self.robot.stiffness.update(zip(joints, values))
 
     def angleInterpolation(self, names, angles, times, is_absolute=True):
         joints = _joints(names)

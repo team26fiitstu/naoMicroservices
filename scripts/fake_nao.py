@@ -14,6 +14,8 @@ sys.path.insert(0, str(ROOT / "services" / "naoRobotAPI"))
 from fake_nao import config  # noqa: E402
 
 COMPOSE = ["docker", "compose", "-f", "docker-compose.dev.yml"]
+# compose passes it to naorobotapi as env_file
+ENV_FILE = ROOT / ".env"
 
 
 # NAO_FAKE_OVERHEAT_JOINT -> --overheat-joint
@@ -61,6 +63,27 @@ def settings(args):
     return values
 
 
+# NAO_FAKE_* of .env, read like compose: quotes removed, " #" after unquoted value is comment
+def env_file_values(path):
+    values = {}
+    if not path.is_file():
+        return values
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[len("export "):].lstrip()
+        key, separator, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if not separator or not key.startswith("NAO_FAKE"):
+            continue
+        if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+            value = value[1:-1]
+        else:
+            value = value.split(" #", 1)[0].strip()
+        values[key] = value
+    return values
+
+
 # compose environment wins over NAO_FAKE_* from .env
 def override(values):
     environment = dict(values, NAO_FAKE="1")
@@ -73,8 +96,8 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
         values = settings(args)
-        # same check as service start, typo reported before build
-        described = config.load(values).describe()
+        # container gets .env with these values on top, so check and describe exactly that, typo reported before build
+        described = config.load(dict(env_file_values(ENV_FILE), **values)).describe()
     except ValueError as error:
         print("Error: %s" % error, file=sys.stderr)
         return 2

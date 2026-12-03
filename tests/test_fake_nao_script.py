@@ -1,6 +1,8 @@
 # command line start of simulated robot
 import io
+import tempfile
 import unittest
+from pathlib import Path
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
@@ -15,6 +17,15 @@ def run(*argv):
 
 
 class FakeNaoScript(unittest.TestCase):
+    def setUp(self):
+        # own .env per test, real one of the developer must not matter
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.env_file = Path(directory.name) / ".env"
+        patcher = patch.object(fake_nao, "ENV_FILE", self.env_file)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_every_setting_has_a_flag(self):
         help_text = fake_nao.build_parser().format_help()
         for flag in fake_nao.config.FLAGS:
@@ -27,6 +38,21 @@ class FakeNaoScript(unittest.TestCase):
         self.assertIn('NAO_FAKE_BATTERY: "20"', out)
         self.assertIn('NAO_FAKE_TIME_SCALE: "0"', out)
         self.assertIn("Simulated NAO: battery 20 %", out)
+
+    def test_settings_from_env_file_are_shown_and_flags_win(self):
+        self.env_file.write_text('LLM_MODEL=x\n# NAO_FAKE_BATTERY=99\nNAO_FAKE_BATTERY="20"  \nNAO_FAKE_CHARGING=1 # charger\n')
+        _, out, _ = run("--dry-run")
+        self.assertIn("Simulated NAO: battery 20 % charging", out)
+        _, out, _ = run("--battery", "60", "--dry-run")
+        self.assertIn("Simulated NAO: battery 60 % charging", out)
+
+    def test_typo_in_env_file_is_reported_before_anything_starts(self):
+        self.env_file.write_text("NAO_FAKE_BATERY=20\n")
+        with patch.object(fake_nao.subprocess, "run") as compose:
+            code, _, err = run()
+        self.assertEqual(code, 2)
+        self.assertIn("NAO_FAKE_BATERY is unknown", err)
+        compose.assert_not_called()
 
     def test_wrong_value_is_reported_before_anything_starts(self):
         with patch.object(fake_nao.subprocess, "run") as compose:
