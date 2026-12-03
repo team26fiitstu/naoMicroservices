@@ -17,6 +17,7 @@ type Props = {
   exercises: Map<string, ExerciseSummary>;
   onRename: (stateId: string, label: string) => Promise<boolean>;
   onRenameTransition: (transitionId: string, label: string) => Promise<boolean>;
+  onRemoveTransition: (transitionId: string) => void;
   onOpen: (stateId: string) => void;
   onSetInitial: (stateId: string) => void;
   // label, position and transitions stay
@@ -26,7 +27,7 @@ type Props = {
 };
 
 // side panel with everything about selected state or transition, graph shows only labels
-export function GraphInspector({ graph, selection, exercises, onRename, onRenameTransition, onOpen, onSetInitial, onChangeExercise, onDuplicate, onRemove }: Props) {
+export function GraphInspector({ graph, selection, exercises, onRename, onRenameTransition, onRemoveTransition, onOpen, onSetInitial, onChangeExercise, onDuplicate, onRemove }: Props) {
   // id of state with open exercise picker, other selected state closes it
   const [changing, setChanging] = useState<string | null>(null);
   const state = selection?.kind === "state" ? graph.states.find((s) => s.id === selection.id) : undefined;
@@ -102,13 +103,34 @@ export function GraphInspector({ graph, selection, exercises, onRename, onRename
 
   if (transition) {
     return (
-      <Card className="gap-2 p-(--layout-gap)">
-        <NameInput name={transition.label} label="Názov prechodu" onRename={(label) => onRenameTransition(transition.id, label)} />
-        <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          {stateLabel(graph, transition.from)}
-          <ArrowRight className="h-3.5 w-3.5" />
-          {stateLabel(graph, transition.to)}
-        </p>
+      // same three blocks as state: name, facts, actions
+      <Card className="gap-5 p-(--layout-gap)">
+        {/* keyed so new transition gets fresh field that focuses itself */}
+        <NameInput
+          key={transition.id}
+          name={transition.label}
+          label="Názov prechodu"
+          onRename={(label) => onRenameTransition(transition.id, label)}
+          autoFocus={selection?.created}
+        />
+        <div className="space-y-1.5">
+          <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            {stateLabel(graph, transition.from)}
+            <ArrowRight className="h-3.5 w-3.5" />
+            {stateLabel(graph, transition.to)}
+          </p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => onRemoveTransition(transition.id)}
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Odstrániť prechod
+          </Button>
+        </div>
       </Card>
     );
   }

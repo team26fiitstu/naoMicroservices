@@ -6,7 +6,7 @@ import os
 
 from flask import Blueprint, Response, request
 
-from .temperature import AlreadyRunning, NotRunning, TemperatureLogger, snapshot
+from .temperature import AlreadyRunning, LogIsRunning, NotRunning, TemperatureLogger, snapshot
 
 MIN_INTERVAL_S = 0.2
 MAX_INTERVAL_S = 60.0
@@ -111,6 +111,17 @@ def download_log(log_id):
     return Response(content, mimetype="text/csv", headers={
         "Content-Disposition": "attachment; filename=%s.csv" % log_id,
     })
+
+
+@temperature_api.route("/log/<log_id>", methods=["DELETE"])
+def delete_log(log_id):
+    try:
+        get_logger().delete(log_id)
+    except KeyError:
+        return application_json_response({"error": "log '%s' not found" % log_id}, 404)
+    except LogIsRunning as error:
+        return application_json_response({"error": str(error)}, 409)
+    return application_json_response({"deleted": log_id}, 200)
 
 
 @temperature_api.route("/log/<log_id>/summary", methods=["GET"])

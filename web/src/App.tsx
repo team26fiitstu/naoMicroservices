@@ -10,6 +10,7 @@ import { BottomNav } from "@/components/layout/bottomNav";
 // graph pages bring React Flow, loaded only when opened
 const ChoreographiesPage = lazy(() => import("@/pages/choreographiesPage"));
 const ChoreographyPage = lazy(() => import("@/pages/choreographyPage"));
+const RobotPage = lazy(() => import("@/pages/robotPage"));
 
 // old editor links /edit?id= lead to exercise page
 function EditRedirect() {
@@ -25,6 +26,7 @@ function App() {
         <Suspense>
           <Routes>
             <Route path="/" element={<MainPage />} />
+            <Route path="/robot" element={<RobotPage />} />
             <Route path="/voice" element={<VoicePage />} />
             <Route path="/exercises" element={<ExercisesPage />} />
             <Route path="/exercises/:id" element={<ExercisePage />} />
