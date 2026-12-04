@@ -6,9 +6,13 @@ type Transition = Choreography["transitions"][number];
 // run state from translator, outgoing transitions of current state included
 export type RunSnapshot = {
   run_id: string;
-  choreography_id: string;
+  choreography_id: string | null;
+  exercise_id: string | null;
+  exercise_name: string | null;
+  run_type: "choreography" | "exercise";
   state_id: string;
-  status: "performing" | "waiting" | "stopped";
+  status: "performing" | "waiting" | "stopped" | "completed";
+  finished: boolean;
   outgoing_transitions: Transition[];
   error: string | null;
 };

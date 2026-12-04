@@ -18,13 +18,13 @@ export function useCurrentRun() {
     let run: RunSnapshot | null | undefined;
     try {
       run = await currentRun();
-      if (run && graph.current?.id !== run.choreography_id) {
+      if (run?.choreography_id && graph.current?.id !== run.choreography_id) {
         graph.current = await getChoreography(run.choreography_id).catch(() => null);
       }
     } catch {
       run = undefined;
     }
-    setState({ run, graph: run && graph.current?.id === run.choreography_id ? graph.current : null });
+    setState({ run, graph: run?.choreography_id && graph.current?.id === run.choreography_id ? graph.current : null });
   }, POLL_MS);
 
   return state;

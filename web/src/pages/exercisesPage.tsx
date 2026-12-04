@@ -20,7 +20,7 @@ import { formatDateTime } from "@/lib/date";
 import { NewExerciseForm } from "@/components/exercise/newExerciseForm";
 import { useExerciseRun } from "@/hooks/useExerciseRun";
 import { deleteExercise, deleteFailureText, listExercises, updateExercise, type ExerciseRef, type ExerciseSummary } from "@/lib/exercises";
-import { Loader2, Play, Film, CalendarDays, Flame, ArrowUpRight, Dumbbell, Plus } from "lucide-react";
+import { Loader2, Play, Square, Film, CalendarDays, Flame, ArrowUpRight, Dumbbell, Plus } from "lucide-react";
 
 export default function ExercisesPage() {
   const [exercises, setExercises] = useState<ExerciseSummary[]>([]);
@@ -33,7 +33,7 @@ export default function ExercisesPage() {
   const [creating, setCreating]   = useState((location.state as { create?: boolean } | null)?.create === true);
   const [createBusy, setCreateBusy] = useState(false);
   const navigate = useNavigate();
-  const { running, run } = useExerciseRun(showStatus);
+  const { running, runId, stopping, run, stop } = useExerciseRun(showStatus);
   // flag cleared from history, so reload and return do not open the form again
   useEffect(() => {
     if (location.state) navigate(".", { replace: true, state: null });
@@ -141,12 +141,19 @@ export default function ExercisesPage() {
                 Otvoriť
               </Link>
             </Button>
-            <Button size="sm" onClick={() => run(ex.id)} disabled={running === ex.id}>
-              {running === ex.id
-                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                : <Play className="h-3.5 w-3.5" />}
-              Spustiť
-            </Button>
+            {runId && running === ex.id ? (
+              <Button size="sm" variant="outline" onClick={stop} disabled={stopping}>
+                {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
+                {stopping ? "Zastavuje sa…" : "Zastaviť"}
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => run(ex.id)} disabled={running !== null}>
+                {running === ex.id
+                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  : <Play className="h-3.5 w-3.5" />}
+                {running === ex.id ? "Spúšťa sa…" : "Spustiť"}
+              </Button>
+            )}
             <DeleteButton label="Odstrániť cvičenie" deleting={deleting === ex.id} onClick={() => setToDelete(ex)} />
           </div>
         </Card>

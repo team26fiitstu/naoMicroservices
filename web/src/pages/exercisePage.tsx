@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Dumbbell, Loader2, Mic, Play } from "lucide-react";
+import { Dumbbell, Loader2, Mic, Play, Square } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { AddPoseMenu } from "@/components/exercise/addPoseMenu";
@@ -56,10 +56,17 @@ function ExerciseView({ id, created }: { id: string; created: boolean }) {
             disabled={failed || opening}
             onAdd={(pose) => editor.insertPose(frames.length, pose)}
           />
-          <Button size="sm" onClick={editor.run} disabled={editor.running || !hasFrames}>
-            {editor.running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-            Spustiť
-          </Button>
+          {editor.runId ? (
+            <Button size="sm" variant="outline" onClick={editor.stop} disabled={editor.stopping}>
+              {editor.stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
+              {editor.stopping ? "Zastavuje sa…" : "Zastaviť"}
+            </Button>
+          ) : (
+            <Button size="sm" onClick={editor.run} disabled={editor.running || !hasFrames}>
+              {editor.running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+              {editor.running ? "Spúšťa sa…" : "Spustiť"}
+            </Button>
+          )}
         </>
       }
     >

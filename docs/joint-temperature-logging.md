@@ -40,11 +40,17 @@ curl -X POST http://localhost:5000/temperature/log/start \
      -H "Content-Type: application/json" \
      -d '{"label": "arms-up-hold", "interval_s": 1}'
 
-# run the exercise, e.g. from the web UI or:
+# Start an exercise (HTTP 202 response includes run_id):
 curl -X POST http://localhost:7000/exercise/<exercise_id>/run
+
+# Stop it after the current robot command completes:
+curl -X POST http://localhost:7000/run/<run_id>/stop
 
 curl -X POST http://localhost:5000/temperature/log/stop
 ```
+
+The exercise list and exercise editor also show a **Zastaviť** button while an
+exercise is running. Stopping does not send a separate rest-pose command.
 
 Logs are stored in `TEMPERATURE_LOG_HOST_DIR` from the root `.env`, by default `logs/temperature/` in the repository root. Docker Compose mounts it into the container as `TEMPERATURE_LOG_DIR`. The default directory is not committed. In Kubernetes, logs are stored in the `temperature-logs-pvc` volume claim.
 
@@ -69,7 +75,7 @@ The summary also contains `interval_s`, `max_duration_s`, `duration_s`, `samples
 
 ## Physical robot session
 
-For every recording, write down in the Jira issue: software commit SHA or tag, date, operator, robot state (battery, starting temperature, time since the last exercise), the exercise and its settings, and the result. Keep a person responsible for the robot present, watch the Robot page during the run, and stop the exercise if a joint turns red or NAO behaves unexpectedly. The stop procedure and the test record template are in the *Robot Lab Safety and Test Record Handbook*.
+For every recording, write down in the Jira issue: software commit SHA or tag, date, operator, robot state (battery, starting temperature, time since the last exercise), the exercise and its settings, and the result. Keep a person responsible for the robot present, watch the Robot page during the run, and stop the exercise if a joint turns red or NAO behaves unexpectedly. Use the web app's **Zastaviť** button, or `POST /run/<run_id>/stop`, to stop playback after the current robot command. Do not stop the translator container as the routine L1 procedure.
 
 ## Limitations
 

@@ -18,7 +18,7 @@ export function useExerciseEditor(exerciseId: string, created = false) {
   const [loadingFrames, setLoadingFrames] = useState(true);
   // exercise could not be loaded at all, unlike exercise without frames
   const [failed, setFailed] = useState(false);
-  const exerciseRun = useExerciseRun(showStatus);
+  const exerciseRun = useExerciseRun(showStatus, exerciseId);
   const [insertingAt, setInsertingAt] = useState<number | null>(null);
   const [deletingAt, setDeletingAt] = useState<number | null>(null);
   const [exerciseName, setExerciseName] = useState("");
@@ -175,6 +175,8 @@ export function useExerciseEditor(exerciseId: string, created = false) {
     loadingFrames,
     failed,
     running: exerciseRun.running !== null,
+    runId: exerciseRun.runId,
+    stopping: exerciseRun.stopping,
     insertingAt,
     deletingAt,
     exerciseName,
@@ -188,5 +190,6 @@ export function useExerciseEditor(exerciseId: string, created = false) {
     reorderFrames,
     rename,
     run: () => exerciseRun.run(exerciseId),
+    stop: exerciseRun.stop,
   };
 }

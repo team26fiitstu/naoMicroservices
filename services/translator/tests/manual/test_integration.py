@@ -11,6 +11,7 @@ per-frame errors but the test checks the flow, not the robot response.
 import requests
 import os
 import pytest
+import time
 
 TRANSLATOR = "http://localhost:7000"
 
@@ -150,8 +151,17 @@ def _run_and_assert(ex_id, repetitions=1):
         json={"repetitions": repetitions},
         timeout=300,
     )
-    assert resp.status_code == 200, f"Expected 200, got {resp.status_code}: {resp.text}"
-    data = resp.json()
+    assert resp.status_code == 202, f"Expected 202, got {resp.status_code}: {resp.text}"
+    run_id = resp.json()["run_id"]
+    deadline = time.monotonic() + 300
+    while time.monotonic() < deadline:
+        run = requests.get(f"{TRANSLATOR}/run/{run_id}", timeout=5).json()
+        if run["finished"]:
+            break
+        time.sleep(0.5)
+    else:
+        raise AssertionError("Exercise run did not finish in time")
+    data = run["playback"]
 
     for r in data["results"]:
         print(f"    rep {r['rep']} frame {r['frame_index']} → {r['status']}")

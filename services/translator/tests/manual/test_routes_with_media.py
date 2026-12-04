@@ -7,6 +7,7 @@ are mocked with unittest.mock so no network calls are made.
 import json
 import sys
 import os
+import time
 from unittest.mock import patch, MagicMock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -219,18 +220,28 @@ def test_exercise_from_video_no_file():
 def test_exercise_run_success():
     frames_resp = mock_response(SAMPLE_FRAMES)
     config_resp = mock_response(SAMPLE_EXERCISE_CONFIG)
-    nao_resp = mock_response({"status": "ok"})
+    nao_resp = mock_response({"success": True})
 
     with patch("nao_pose_service.requests.get") as mock_get, \
-         patch("nao_pose_service.requests.post", return_value=nao_resp):
+         patch("nao_pose_service.requests.post", return_value=nao_resp), \
+         patch("nao_pose_service.reserve_robot_for_run", return_value=None), \
+         patch("nao_pose_service.release_robot_reservation", return_value=True):
         mock_get.side_effect = [frames_resp, config_resp]
 
         resp = client.post("/exercise/abc12345/run",
                            json={},
                            content_type="application/json")
+        assert resp.status_code == 202
+        run_id = resp.get_json()["run_id"]
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            data = client.get(f"/run/{run_id}").get_json()
+            if data["finished"]:
+                break
+            time.sleep(0.005)
 
-    assert resp.status_code == 200
-    data = resp.get_json()
+    assert data["status"] == "completed"
+    data = data["playback"]
     assert data["exercise_id"] == "abc12345"
     # 2 frames × 2 repetitions = 4 total poses
     assert data["total_poses_sent"] == 4
@@ -241,17 +252,27 @@ def test_exercise_run_success():
 def test_exercise_run_repetitions_override():
     """Repetitions in request body overrides config value."""
     frames_resp = mock_response(SAMPLE_FRAMES)
-    nao_resp = mock_response({"status": "ok"})
+    nao_resp = mock_response({"success": True})
 
     with patch("nao_pose_service.requests.get", return_value=frames_resp), \
-         patch("nao_pose_service.requests.post", return_value=nao_resp):
+         patch("nao_pose_service.requests.post", return_value=nao_resp), \
+         patch("nao_pose_service.reserve_robot_for_run", return_value=None), \
+         patch("nao_pose_service.release_robot_reservation", return_value=True):
 
         resp = client.post("/exercise/abc12345/run",
                            json={"repetitions": 1},
                            content_type="application/json")
+        assert resp.status_code == 202
+        run_id = resp.get_json()["run_id"]
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            data = client.get(f"/run/{run_id}").get_json()
+            if data["finished"]:
+                break
+            time.sleep(0.005)
 
-    assert resp.status_code == 200
-    data = resp.get_json()
+    assert data["status"] == "completed"
+    data = data["playback"]
     # 2 frames × 1 rep = 2
     assert data["total_poses_sent"] == 2
     assert data["repetitions"] == 1
@@ -261,7 +282,7 @@ def test_exercise_run_not_found():
     not_found = mock_response({"error": "not found"}, 404)
 
     with patch("nao_pose_service.requests.get", return_value=not_found):
-        resp = client.post("/exercise/nonexistent/run", json={})
+        resp = client.post("/exercise/deadbeef/run", json={})
 
     assert resp.status_code == 404
 
