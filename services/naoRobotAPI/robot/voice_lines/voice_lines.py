@@ -38,7 +38,8 @@ def set_voice_lines(voice_lines_config):
     else:
         # one time to say
         if "voice_lines_configs" in voice_lines_config:
-            for _, voice_line_config in voice_lines_config["voice_lines_configs"].items():
+            # key order is line order, python 2 dict keeps no order
+            for _, voice_line_config in sorted(voice_lines_config["voice_lines_configs"].items()):
                 if "wait" in voice_line_config and voice_line_config["wait"]:
                     time.sleep(float(voice_line_config["wait"]))
                 text = unicode(voice_line_config["translation"]).encode('utf8', 'replace')

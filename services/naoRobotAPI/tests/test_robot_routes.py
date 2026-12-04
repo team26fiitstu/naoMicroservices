@@ -32,6 +32,12 @@ class FakeProxy:
         self.calls.append(("say", args))
 
 
+# unicode of python 2 in the container, encode gives back str like there
+class Py2Unicode(str):
+    def encode(self, *args):
+        return str(self)
+
+
 fake_proxies = []
 naoqi_stub = types.ModuleType("naoqi")
 naoqi_stub.ALProxy = FakeProxy
@@ -101,6 +107,16 @@ class RobotRoutes(OfflineCase):
             )
         self.assertEqual(voice.status_code, 200)
         speak.assert_called_once_with({"lang": "English"})
+
+    def test_voice_lines_are_said_in_key_order_with_their_pauses(self):
+        from robot.voice_lines import voice_lines
+        lines = {"001": {"translation": "druha", "wait": 2}, "000": {"translation": "prva"}}
+        with patch.object(voice_lines, "unicode", Py2Unicode, create=True), patch.object(voice_lines.time, "sleep") as sleep:
+            result = self.client.post("/voiceLines/applyVoiceLine", json={"voice_lines": {"lang": "Czech", "voice_lines_configs": lines}})
+        self.assertEqual(result.status_code, 200)
+        said = [args[0] for name, args in fake_proxies[0].calls if name == "say"]
+        self.assertEqual(said, ["prva", "druha"])
+        sleep.assert_called_once_with(2.0)
 
     def test_voice_and_legacy_pose_routes(self):
         from robot.voice_lines import voice_lines_api

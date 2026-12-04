@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Loader2, Plus } from "lucide-react";
-import { VoiceLineFields } from "@/components/voice/voiceLineFields";
+import { SpeechVoiceFields } from "@/components/voice/speechVoiceFields";
+import { VoiceLineInput } from "@/components/voice/voiceLineInput";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { DEFAULT_SPEECH_LANGUAGE, DEFAULT_SPEECH_SPEED } from "@/lib/voiceLines";
@@ -77,16 +78,20 @@ export function ActionStateForm({ mode, onCreated, onError, onInfo, busy, onBusy
       )}
 
       {mode === "voice" && (
-        <VoiceLineFields
+        <VoiceLineInput
           id="action-voice"
           value={text}
-          language={language}
-          speed={speed}
           onChange={setText}
-          onVoiceChange={(nextLanguage, nextSpeed) => {
-            setLanguage(nextLanguage);
-            setSpeed(nextSpeed);
-          }}
+          settings={
+            <SpeechVoiceFields
+              language={language}
+              speed={speed}
+              onChange={(nextLanguage, nextSpeed) => {
+                setLanguage(nextLanguage);
+                setSpeed(nextSpeed);
+              }}
+            />
+          }
           onError={onError}
           onInfo={onInfo}
           disabled={busy || saving}
