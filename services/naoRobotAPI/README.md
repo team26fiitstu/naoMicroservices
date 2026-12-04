@@ -97,3 +97,76 @@ The web server (nginx in Docker and Kubernetes, and the Vite dev proxy) forwards
 The address is the configured one, not an address reported by the robot: in the lab the robot is reached through a forwarded port (for example `9561`), which the robot itself does not know.
 
 The web server (nginx in Docker and Kubernetes, and the Vite dev proxy) forwards the exact path `/robot/status` to this service. The Robot page of the web app polls it every 5 s and marks a battery below 30 % (`MIN_BATTERY_PERCENT` in `web/src/lib/robot.ts`), the limit of the *Robot Lab Safety and Test Record Handbook*.
+
+## Simulated robot
+
+For manual testing without a robot or Choregraphe. With `NAO_FAKE=1`, `import naoqi` resolves to `fake_nao/shim/naoqi.py` instead of the bundled SDK, so all routes, the command lock, reservations and temperature logging run unchanged and only the robot behind `ALProxy` is simulated. Without `NAO_FAKE` nothing changes.
+
+Start the whole stack with it from the repository root, settings are flags:
+
+```sh
+python3 scripts/fake_nao.py                                  # defaults
+python3 scripts/fake_nao.py --battery 20 --overheat constant
+python3 scripts/fake_nao.py --config fast --fail-rate 0.3    # ready config, one flag changed
+python3 scripts/fake_nao.py --config my-robot.conf          # own config file
+python3 scripts/fake_nao.py --help                           # all flags
+make dev-fake ARGS="--battery 20"                            # the same through make
+```
+
+Without the script, set `NAO_FAKE=1` and any `NAO_FAKE_*` value in the root `.env` and recreate `naorobotapi`. A wrong value stops the start with a message naming it.
+
+Every robot command is printed to the service log (`make dev-logs-nao-robot-api`):
+
+```
+[fake-nao] simulated robot ready: battery 80 %, RKneePitch overheats occasional
+[fake-nao] ALMotion.angleInterpolation 22 joints in 3 s
+[fake-nao] ALTextToSpeech.say "sadám" (Slovak)
+```
+
+### Settings
+
+Each setting is a flag of the script and a `NAO_FAKE_*` variable:
+
+| Flag | Variable | Meaning | Default |
+| --- | --- | --- | --- |
+| `--battery` | `NAO_FAKE_BATTERY` | battery at start, % | `80` |
+| `--charging` | `NAO_FAKE_CHARGING` | `1` charges about 1 % per minute, `0` drains about 0.5 % per minute | `0` |
+| `--overheat` | `NAO_FAKE_OVERHEAT` | `occasional` heats the joint for about 15 s every 3 minutes, `constant` keeps it hot, `off` never | `occasional` |
+| `--overheat-joint` | `NAO_FAKE_OVERHEAT_JOINT` | joint that overheats | `RKneePitch` |
+| `--time-scale` | `NAO_FAKE_TIME_SCALE` | multiplies motion and speech time, `0` makes them instant | `1` |
+| `--fail-rate` | `NAO_FAKE_FAIL_RATE` | share of motion and speech commands that fail, 0 to 1 | `0` |
+| `--virtual` | `NAO_FAKE_VIRTUAL` | `1` behaves like Choregraphe's virtual robot: only temperature status, no battery and volume | `0` |
+| `--unreachable` | `NAO_FAKE_UNREACHABLE` | `1` makes NAOqi not answer at all | `0` |
+
+A config file has the same `NAO_FAKE_*=value` lines. Ready ones in `fake_nao/configs/` cover cases visible in the app and list every setting grouped by topic, so they are also templates for own configs:
+
+| Config | Seen in the app |
+| --- | --- |
+| `overheat` | joint stays hot: red joint, overheating warning, tab title |
+| `low-battery` | battery below 30 %, red battery card |
+| `charging` | battery charges |
+| `offline` | robot unavailable, last known values in grey |
+| `flaky` | every third motion or speech command fails during runs |
+| `fast` | instant motion and speech without overheating, for clicking through choreography runs |
+
+Order of precedence: flags, then the config file, then `NAO_FAKE_*` in `.env`, then defaults. In `.env`, `NAO_FAKE_CONFIG` takes the name of a ready config.
+
+### What is simulated
+
+| Module | Behaviour |
+| --- | --- |
+| `ALMotion` | 26 joints of NAO V6, stores angles and stiffness, motion takes its interpolation time |
+| `ALTextToSpeech` | logs text and language, takes about 0.35 s per word |
+| `ALMemory` | joint temperature, temperature status, position and current, battery charge and charging flag |
+| `ALSystem` | name `Fake NAO`, NAOqi version |
+| `ALBattery`, `ALAudioDevice` | battery charge over time, volume |
+
+Joint temperatures depend on the joint (legs are warmer), slowly change over time, rise when a joint moves and cool down afterwards. Status is `1` from 70 °C and `2` from 78 °C. Only methods naoRobotAPI calls are simulated, other modules fail like on NAOqi with `Can't find service`.
+
+### Extending
+
+- New setting: one line in `SETTINGS` in `fake_nao/config.py`, the script flag, validation and config files take it from there; add it to the ready configs and the table above.
+- New NAOqi module or method: a class with `@service("ALName")` in `fake_nao/services.py`; commands that change the robot go through `_command`, so they are logged, can fail and take time.
+- New `ALMemory` key: one line in `ROBOT_KEYS` or `JOINT_SENSORS` in `fake_nao/robot.py`.
+
+The simulator runs on Python 2.7 in the container and on Python 3 in the offline tests (`services/naoRobotAPI/tests/test_fake_nao.py`, `tests/test_fake_nao_script.py`).
