@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://naomi.local/schemas/choreography.schema.json",
   "title": "NAOMI choreography",
-  "description": "A graph of independently identified states that reference exercises.",
+  "description": "A graph of independently identified states that play exercises or direct robot actions.",
   "type": "object",
   "required": [
     "schema_version",
@@ -67,7 +67,21 @@
     },
     "state": {
       "type": "object",
-      "required": ["id", "exercise_id", "label", "x", "y"],
+      "required": ["id", "label", "x", "y"],
+      "oneOf": [
+        {
+          "required": ["exercise_id"],
+          "not": {"anyOf": [{"required": ["pose"]}, {"required": ["voice_line"]}]}
+        },
+        {
+          "required": ["pose"],
+          "not": {"anyOf": [{"required": ["exercise_id"]}, {"required": ["voice_line"]}]}
+        },
+        {
+          "required": ["voice_line"],
+          "not": {"anyOf": [{"required": ["exercise_id"]}, {"required": ["pose"]}]}
+        }
+      ],
       "properties": {
         "id": {
           "$ref": "#/$defs/stateId",
@@ -77,6 +91,23 @@
           "type": "string",
           "pattern": "^[0-9a-f]{8}$",
           "description": "ID of the exercise played by this state."
+        },
+        "pose": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Robot pose command to perform when this state runs."
+        },
+        "voice_line": {
+          "type": "object",
+          "required": ["text", "lang", "speed"],
+          "properties": {
+            "text": {"type": "string", "minLength": 1, "pattern": "\\S"},
+            "lang": {"type": "string", "enum": ["English", "Czech", "Chinese", "Russian"]},
+            "speed": {"type": "integer", "enum": [25, 50, 75, 100]}
+          },
+          "additionalProperties": false,
+          "description": "Text and speech settings played by this state."
         },
         "label": {
           "type": "string",

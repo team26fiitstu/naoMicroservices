@@ -1,7 +1,18 @@
 import { api } from "@/lib/api";
 
-// state is exercise placed in graph, same exercise allowed in several states, x and y only for editor
-export type ChoreographyState = { id: string; exercise_id: string; label: string; x: number; y: number };
+export type ChoreographyVoiceLine = { text: string; lang: string; speed: number };
+type StateBase = {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+};
+export type ChoreographyState = StateBase & (
+  | { exercise_id: string; pose?: never; voice_line?: never }
+  | { exercise_id?: never; pose: string; voice_line?: never }
+  | { exercise_id?: never; pose?: never; voice_line: ChoreographyVoiceLine }
+);
+export type ActionStateContent = { pose: string; voice_line?: never } | { pose?: never; voice_line: ChoreographyVoiceLine };
 type Transition = { id: string; from: string; to: string; label: string };
 
 export type Choreography = {
@@ -49,10 +60,25 @@ function uniqueLabel(items: { label: string }[], base: string) {
   }
 }
 
+function newStateIdentityAndPosition(states: ChoreographyState[], label: string) {
+  const last = Math.max(0, ...states.map((s) => Number(s.id.match(/^s(\d+)$/)?.[1] ?? 0)));
+  return { id: `s${last + 1}`, label: uniqueLabel(states, label), ...nextStatePosition(states) };
+}
+
 // next id after highest sN, label numbered when taken
 export function newState(states: ChoreographyState[], exerciseId: string, label: string): ChoreographyState {
-  const last = Math.max(0, ...states.map((s) => Number(s.id.match(/^s(\d+)$/)?.[1] ?? 0)));
-  return { id: `s${last + 1}`, exercise_id: exerciseId, label: uniqueLabel(states, label), ...nextStatePosition(states) };
+  return { ...newStateIdentityAndPosition(states, label), exercise_id: exerciseId };
+}
+
+export function newActionState(
+  states: ChoreographyState[],
+  content: ActionStateContent,
+  label: string,
+): ChoreographyState {
+  return {
+    ...newStateIdentityAndPosition(states, label),
+    ...content,
+  };
 }
 
 // next id after highest tN, label numbered like state labels

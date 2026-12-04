@@ -1,11 +1,19 @@
 import { Handle, Position, useConnection, type Node, type NodeProps } from "@xyflow/react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Mic, PersonStanding } from "lucide-react";
 import { EXERCISE_SOURCES } from "@/components/exercise/exerciseSources";
 import type { ExerciseSource } from "@/lib/exercises";
 import { cn } from "@/lib/utils";
 
 // running on all states during run, run only on current one
-type StateNodeData = { label: string; initial: boolean; source?: ExerciseSource; running: boolean; run?: "performing" | "waiting" };
+type StateNodeData = {
+  label: string;
+  initial: boolean;
+  source?: ExerciseSource;
+  pose?: boolean;
+  voiceLine?: boolean;
+  running: boolean;
+  run?: "performing" | "waiting";
+};
 export type StateFlowNode = Node<StateNodeData, "state">;
 
 // state label with type icon, details in side panel
@@ -35,6 +43,8 @@ export function StateNode({ id, data, selected }: NodeProps<StateFlowNode>) {
       )}
       <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
         {source && <source.icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={source.label} />}
+        {data.pose && <PersonStanding className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Póza robota" />}
+        {data.voiceLine && <Mic className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Hlasová replika" />}
         <span className="truncate">{data.label}</span>
         {data.run === "performing" && <Loader2 className="ml-auto h-3.5 w-3.5 shrink-0 animate-spin text-success" aria-label="Vykonáva sa" />}
       </p>

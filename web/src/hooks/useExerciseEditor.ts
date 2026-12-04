@@ -4,7 +4,7 @@ import { generateExerciseDescription, estimateExerciseCalories, isLlmConfigured 
 import { failureText } from "@/lib/errors";
 import { updateExercise } from "@/lib/exercises";
 import { pluralSk } from "@/lib/plural";
-import { poseLabel, type PoseCommand } from "@/lib/poses";
+import { listPoses, poseLabel, type PoseCommand } from "@/lib/poses";
 import { normalizeFrame, type Frame, type RawFrame } from "@/lib/frames";
 import { useExerciseRun } from "@/hooks/useExerciseRun";
 import { useStatus } from "@/hooks/useStatus";
@@ -103,12 +103,8 @@ export function useExerciseEditor(exerciseId: string, created = false) {
   }, []);
 
   useEffect(() => {
-    api<string[] | { commands?: string[] }>("/commands")
-      .then((data) => {
-        // string[], { commands: string[] } or keyed object
-        const names = Array.isArray(data) ? data : Array.isArray(data.commands) ? data.commands : Object.keys(data);
-        setPoses(names.map((name) => ({ name })));
-      })
+    listPoses()
+      .then(setPoses)
       .catch(() => {/* poses not critical at startup */});
   }, []);
 

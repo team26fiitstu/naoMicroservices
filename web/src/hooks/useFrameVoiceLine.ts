@@ -6,13 +6,10 @@ import {
   NO_VOICE_TEXT,
   hasVoiceText,
   voiceTextFromConfig,
-  blobToBase64,
   DEFAULT_SPEECH_LANGUAGE,
   DEFAULT_SPEECH_SPEED,
   type VoiceLinesConfig,
 } from "@/lib/voiceLines";
-
-type Dictation = "idle" | "recording" | "transcribing";
 
 // What NAO says on frame, saved on blur, after dictation and on voice change
 export function useFrameVoiceLine(
@@ -24,10 +21,8 @@ export function useFrameVoiceLine(
   const [language, setLanguage] = useState<string>(DEFAULT_SPEECH_LANGUAGE);
   const [speed, setSpeed] = useState<number>(DEFAULT_SPEECH_SPEED);
   const [saved, setSaved] = useState(false);
-  const [dictation, setDictation] = useState<Dictation>("idle");
   const [saying, setSaying] = useState(false);
   const savedText = useRef("");
-  const recorder = useRef<MediaRecorder | null>(null);
   const configPath = `/voiceLines/config/exercise/${exerciseId}/frame/${frameIdx}`;
 
   useEffect(() => {
@@ -42,9 +37,6 @@ export function useFrameVoiceLine(
       });
   }, [configPath]);
 
-  // release microphone when card unmounts mid-recording
-  useEffect(() => () => recorder.current?.stream.getTracks().forEach((track) => track.stop()), []);
-
   // field is the only source: saving drops older recorded lines, so a cleared field means silence
   const save = async (value: string, lang = language, rate = speed) => {
     const config: VoiceLinesConfig = { extractedText: hasVoiceText(value) ? value : NO_VOICE_TEXT, lang, speed: rate };
@@ -58,62 +50,14 @@ export function useFrameVoiceLine(
     }
   };
 
-  // on blur, only when changed
-  const commit = () => {
-    if (text !== savedText.current) save(text);
+  const commitValue = (value: string, lang = language, rate = speed) => {
+    if (value !== savedText.current || lang !== language || rate !== speed) save(value, lang, rate);
   };
 
   const changeVoice = (lang: string, rate: number) => {
     setLanguage(lang);
     setSpeed(rate);
     save(text, lang, rate);
-  };
-
-  // record voice, transcribe, append text to field
-  const toggleDictation = async () => {
-    if (dictation === "recording") {
-      recorder.current?.stop();
-      return;
-    }
-    if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported("audio/webm")) {
-      showStatus("error", "Diktovanie nie je v tomto prehliadači podporované. Použite Chrome alebo Edge.");
-      return;
-    }
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      showStatus("error", "Mikrofón nie je dostupný.");
-      return;
-    }
-    const chunks: Blob[] = [];
-    const mediaRecorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
-    mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
-    mediaRecorder.onstop = async () => {
-      stream.getTracks().forEach((track) => track.stop());
-      setDictation("transcribing");
-      try {
-        const audio = await blobToBase64(new Blob(chunks, { type: "audio/webm" }));
-        const { translation } = await api<{ translation?: string }>("/translate/webm", {
-          method: "POST",
-          json: { audio_file: audio, model: "large-v1" },
-        });
-        if (translation) {
-          const next = text.trim() ? `${text.trim()} ${translation}` : translation;
-          setText(next);
-          save(next);
-        } else {
-          showStatus("info", "Nič sa nerozpoznalo.");
-        }
-      } catch (err) {
-        showStatus("error", failureText("Prepis reči zlyhal", err));
-      } finally {
-        setDictation("idle");
-      }
-    };
-    recorder.current = mediaRecorder;
-    mediaRecorder.start();
-    setDictation("recording");
   };
 
   // robot says text now, nothing saved
@@ -135,5 +79,5 @@ export function useFrameVoiceLine(
     }
   };
 
-  return { text, setText, language, speed, saved, dictation, saying, commit, changeVoice, toggleDictation, say };
+  return { text, setText, language, speed, saved, saying, commitValue, changeVoice, say, showStatus };
 }
