@@ -174,7 +174,7 @@ def release_robot_reservation(run_id):
 
 
 def fetch_exercise(exercise_id, repetitions_override=None):
-    """Return stored playback frames and repetition count, or an HTTP error tuple."""
+    """Return exercise playback data, or an HTTP error tuple."""
     try:
         resp = request_with_retries("GET", f"{EXERCISE_CONFIG_URL}/exercise/{exercise_id}/frames", timeout=10)
         if resp.status_code == 404:
@@ -192,23 +192,36 @@ def fetch_exercise(exercise_id, repetitions_override=None):
     if not any(frame.get("voice_lines") or frame.get("nao_angles") for frame in frames):
         return None, ({"error": "exercise has no playable content"}, 422)
 
-    repetitions = repetitions_override
-    if repetitions is None:
+    if repetitions_override is not None:
         try:
-            resp = request_with_retries("GET", f"{EXERCISE_CONFIG_URL}/exercise/{exercise_id}", timeout=10)
-            if resp.status_code == 404:
-                return None, ({"error": f"Exercise '{exercise_id}' not found"}, 404)
-            resp.raise_for_status()
-            repetitions = resp.json().get("repetitions", 1)
-        except (requests.RequestException, ValueError, AttributeError) as exc:
-            return None, ({"error": "failed to fetch exercise config", "detail": str(exc)}, 502)
+            repetitions_override = int(repetitions_override)
+            if repetitions_override < 1:
+                raise ValueError
+        except (ValueError, TypeError):
+            return None, ({"error": "repetitions must be a positive integer"}, 400)
+
+    try:
+        resp = request_with_retries("GET", f"{EXERCISE_CONFIG_URL}/exercise/{exercise_id}", timeout=10)
+        if resp.status_code == 404:
+            return None, ({"error": f"Exercise '{exercise_id}' not found"}, 404)
+        resp.raise_for_status()
+        config = resp.json()
+        if not isinstance(config, dict):
+            raise ValueError("invalid exercise config")
+    except (requests.RequestException, ValueError, AttributeError) as exc:
+        return None, ({"error": "failed to fetch exercise config", "detail": str(exc)}, 502)
+    repetitions = repetitions_override if repetitions_override is not None else config.get("repetitions", 1)
     try:
         repetitions = int(repetitions)
         if repetitions < 1:
             raise ValueError
     except (ValueError, TypeError):
         return None, ({"error": "repetitions must be a positive integer"}, 400)
-    return (frames, repetitions), None
+    return {
+        "frames": frames,
+        "repetitions": repetitions,
+        "name": config.get("name") or DEFAULT_EXERCISE_NAME,
+    }, None
 
 
 def play_exercise(exercise_id, repetitions_override=None, stop_on_error=False,
@@ -219,7 +232,8 @@ def play_exercise(exercise_id, repetitions_override=None, stop_on_error=False,
             return None, error
     else:
         fetched = prepared
-    frames, repetitions = fetched
+    frames = fetched["frames"]
+    repetitions = fetched["repetitions"]
     results = []
     for rep in range(repetitions):
         for frame in frames:
@@ -572,16 +586,15 @@ def _load_graph(choreography_id):
     return graph, None
 
 
-def _play_choreography_state(run_id, target, cancelled):
+def _play_choreography_state(run_id, target, cancelled, prepared_exercise=None):
     _robot_run_context.token = run_id
     try:
         if target.get("exercise_id"):
-            prepared = target.get("_prepared_exercise")
             return play_exercise(
                 target["exercise_id"],
-                stop_on_error=prepared is None,
+                stop_on_error=prepared_exercise is None,
                 cancelled=cancelled,
-                prepared=prepared,
+                prepared=prepared_exercise,
             )
         return play_direct_state(target, cancelled=cancelled)
     finally:

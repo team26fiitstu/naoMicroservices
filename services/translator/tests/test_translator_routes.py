@@ -287,7 +287,9 @@ class TranslatorRoutes(OfflineCase):
     def test_run_exercise(self):
         exercise_id = "11111111"
         frames = [{"frame_index": 0, "nao_angles": [0.1] * 22}]
-        with patch.object(translator.requests, "get", side_effect=[response(frames), response({"repetitions": 2})]), \
+        with patch.object(translator.requests, "get", side_effect=[
+            response(frames), response({"name": "Test exercise", "repetitions": 2}),
+        ]), \
                 patch.object(translator, "reserve_robot_for_run", return_value=None), \
                 patch.object(translator, "release_robot_reservation", return_value=True), \
                 patch.object(translator, "call_nao_set_pose", return_value={"success": True}) as nao:
@@ -295,15 +297,19 @@ class TranslatorRoutes(OfflineCase):
             self.assertEqual(result.status_code, 202)
             run = self.wait_run_status(result.json["run_id"], "completed")
         self.assertEqual(run["playback"]["total_poses_sent"], 2)
+        self.assertEqual(run["exercise_name"], "Test exercise")
         self.assertEqual(nao.call_count, 2)
         with patch.object(translator.requests, "get", return_value=response([], 404)):
             self.assertEqual(self.client.post("/exercise/deadbeef/run").status_code, 404)
         with patch.object(translator.requests, "get", return_value=response(frames)):
             self.assertEqual(self.client.post(f"/exercise/{exercise_id}/run", json={"repetitions": 0}).status_code, 400)
+        self.assertEqual(self.client.post("/exercise/invalid-id/run").status_code, 400)
         with patch.dict(os.environ, {"HTTP_RETRY_BACKOFF_SECONDS": "0"}), \
                 patch.object(translator.requests, "get", side_effect=requests.Timeout("config")):
             self.assertEqual(self.client.post(f"/exercise/{exercise_id}/run").status_code, 502)
-        with patch.object(translator.requests, "get", return_value=response(frames)), \
+        with patch.object(translator.requests, "get", side_effect=[
+            response(frames), response({"name": "Test exercise"}),
+        ]), \
                 patch.object(translator, "reserve_robot_for_run", return_value=None), \
                 patch.object(translator, "release_robot_reservation", return_value=True), \
                 patch.object(translator, "call_nao_set_pose", side_effect=requests.Timeout("robot")):
@@ -319,7 +325,9 @@ class TranslatorRoutes(OfflineCase):
             {"frame_index": 0, "nao_angles": [0.2] * 22},
             {"frame_index": 1, "nao_angles": [0.1] * 22},
         ]
-        with patch.object(translator.requests, "get", return_value=response(frames)), \
+        with patch.object(translator.requests, "get", side_effect=[
+            response(frames), response({"name": "Test exercise"}),
+        ]), \
                 patch.object(translator, "reserve_robot_for_run", return_value=None), \
                 patch.object(translator, "release_robot_reservation", return_value=True), \
                 patch.object(translator, "call_nao_set_pose", return_value={"success": True}) as move, \

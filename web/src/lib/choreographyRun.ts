@@ -8,6 +8,7 @@ export type RunSnapshot = {
   run_id: string;
   choreography_id: string | null;
   exercise_id: string | null;
+  exercise_name: string | null;
   run_type: "choreography" | "exercise";
   state_id: string;
   status: "performing" | "waiting" | "stopped" | "completed";

@@ -15,6 +15,8 @@ class ChoreographyRun:
     state_id: str
     run_type: str = "choreography"
     exercise_id: str | None = None
+    exercise_name: str | None = None
+    prepared_exercise: dict | None = None
     finish_on_complete: bool = False
     status: str = "performing"
     source_state_id: str | None = None
@@ -31,7 +33,7 @@ class ChoreographyRuns:
     MAX_STOPPED_RUNS = 50
     # Must remain at least as long as naoRobotAPI's RESERVATION_SECONDS.
     RESERVATION_UNCERTAINTY_SECONDS = 120
-    _choreography_id_re = re.compile(r"^[0-9a-f]{8}$")
+    _resource_id_re = re.compile(r"^[0-9a-f]{8}$")
 
     def __init__(self, load_graph, reserve, release, play, logger, load_exercise=None):
         self.load_graph = load_graph
@@ -73,7 +75,8 @@ class ChoreographyRuns:
     def _snapshot(self, run):
         state_id = run.state_id
         return {"run_id": run.run_id, "choreography_id": run.choreography_id,
-                "exercise_id": run.exercise_id, "run_type": run.run_type,
+                "exercise_id": run.exercise_id, "exercise_name": run.exercise_name,
+                "run_type": run.run_type,
                 "state_id": state_id, "status": run.status,
                 "finished": run.worker_done.is_set(),
                 "outgoing_transitions": [dict(t) for t in run.graph["transitions"]
@@ -134,7 +137,9 @@ class ChoreographyRuns:
     def _perform_state(self, run, target, starting):
         try:
             state = next(state for state in run.graph["states"] if state["id"] == target)
-            result, failure = self.play(run.run_id, state, run.stop_event.is_set)
+            result, failure = self.play(
+                run.run_id, state, run.stop_event.is_set, run.prepared_exercise,
+            )
         except Exception:
             self.logger.exception("choreography playback failed for run %s", run.run_id)
             result, failure = None, ({"error": "unexpected playback failure"}, 502)
@@ -241,7 +246,7 @@ class ChoreographyRuns:
         return error, 503
 
     def start_choreography_run(self, choreography_id):
-        if not self._choreography_id_re.fullmatch(choreography_id):
+        if not self._resource_id_re.fullmatch(choreography_id):
             return {"error": "choreography_id must be an 8-character lowercase hex ID"}, 400
         with self._run_registry_lock:
             if self._reservation_uncertain():
@@ -263,7 +268,7 @@ class ChoreographyRuns:
                 self._starting = False
 
     def start_exercise_run(self, exercise_id, repetitions_override=None):
-        if not self._choreography_id_re.fullmatch(exercise_id):
+        if not self._resource_id_re.fullmatch(exercise_id):
             return {"error": "exercise_id must be an 8-character lowercase hex ID"}, 400
         if self.load_exercise is None:
             return {"error": "exercise playback is not configured"}, 503
@@ -280,11 +285,7 @@ class ChoreographyRuns:
             state_id = "s1"
             graph = {
                 "initial_state": state_id,
-                "states": [{
-                    "id": state_id,
-                    "exercise_id": exercise_id,
-                    "_prepared_exercise": prepared,
-                }],
+                "states": [{"id": state_id, "exercise_id": exercise_id}],
                 "transitions": [],
             }
             run = ChoreographyRun(
@@ -294,6 +295,8 @@ class ChoreographyRuns:
                 state_id,
                 run_type="exercise",
                 exercise_id=exercise_id,
+                exercise_name=prepared["name"],
+                prepared_exercise=prepared,
                 finish_on_complete=True,
             )
             failure = self._reserve_run(run.run_id)

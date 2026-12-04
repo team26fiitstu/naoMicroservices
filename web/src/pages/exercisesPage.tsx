@@ -142,7 +142,7 @@ export default function ExercisesPage() {
               </Link>
             </Button>
             {runId && running === ex.id ? (
-              <Button size="sm" variant="destructive" onClick={stop} disabled={stopping}>
+              <Button size="sm" variant="outline" onClick={stop} disabled={stopping}>
                 {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
                 {stopping ? "Zastavuje sa…" : "Zastaviť"}
               </Button>
@@ -151,7 +151,7 @@ export default function ExercisesPage() {
                 {running === ex.id
                   ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   : <Play className="h-3.5 w-3.5" />}
-                {running === ex.id ? "Spúšťa sa" : "Spustiť"}
+                {running === ex.id ? "Spúšťa sa…" : "Spustiť"}
               </Button>
             )}
             <DeleteButton label="Odstrániť cvičenie" deleting={deleting === ex.id} onClick={() => setToDelete(ex)} />

@@ -3,6 +3,7 @@ import type { Connection } from "@/hooks/useRobotTemperatures";
 import type { StatusResult } from "@/hooks/useRobotStatus";
 import { stateLabel, type Choreography } from "@/lib/choreography";
 import type { RunSnapshot } from "@/lib/choreographyRun";
+import { exerciseDisplayName } from "@/lib/exerciseName";
 import { pluralSk } from "@/lib/plural";
 import { formatNumber, MIN_BATTERY_PERCENT, type Joint, type RobotStatus, type TemperatureSnapshot } from "@/lib/robot";
 
@@ -84,7 +85,7 @@ export function runCard(run: RunSnapshot | null | undefined, graph: Choreography
   if (run === null) return { value: "Nič", hint: "Žiadna choreografia nebeží" };
   if (run.run_type === "exercise") {
     const hint = run.status === "stopped" ? "zastavuje sa" : run.status === "completed" ? "dokončené" : "vykonáva sa";
-    return { value: "Cvičenie", hint };
+    return { value: exerciseDisplayName(run.exercise_name), hint };
   }
   return {
     value: graph?.name ?? "Choreografia",

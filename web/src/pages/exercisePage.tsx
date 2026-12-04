@@ -50,14 +50,14 @@ function ExerciseView({ id, created }: { id: string; created: boolean }) {
             Hlasová úprava
           </Button>
           {editor.runId ? (
-            <Button size="sm" variant="destructive" onClick={editor.stop} disabled={editor.stopping}>
+            <Button size="sm" variant="outline" onClick={editor.stop} disabled={editor.stopping}>
               {editor.stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
               {editor.stopping ? "Zastavuje sa…" : "Zastaviť"}
             </Button>
           ) : (
             <Button size="sm" onClick={editor.run} disabled={editor.running || !hasFrames}>
               {editor.running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-              {editor.running ? "Spúšťa sa" : "Spustiť"}
+              {editor.running ? "Spúšťa sa…" : "Spustiť"}
             </Button>
           )}
         </>
