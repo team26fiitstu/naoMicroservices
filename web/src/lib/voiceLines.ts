@@ -1,11 +1,12 @@
 // older configs mark frame without text with it, robot ignores this exact value
 export const NO_VOICE_TEXT = "Nothing so far";
 
-export const hasVoiceText = (text?: string) => !!text && text.trim() !== "" && text !== NO_VOICE_TEXT;
+// same rule as robot, which says only lines passing it
+export const hasVoiceText = (text?: string) => !!text && text.trim() !== "" && text.trim() !== NO_VOICE_TEXT;
 
 // Frame voice lines as stored by exerciseConfigService and read by robot
 export type VoiceLinesConfig = {
-  // older single text, robot says it instead of lines when set
+  // older single text, robot says it only when no line has text
   extractedText?: string;
   // seconds before extractedText
   wait?: number | string;

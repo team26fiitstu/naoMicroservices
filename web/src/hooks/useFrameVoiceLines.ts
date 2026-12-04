@@ -27,7 +27,7 @@ export function useFrameVoiceLines(
   showStatus: (type: StatusType, text: string) => void,
 ) {
   const [lines, setLines] = useState<EditableVoiceLine[]>(() => withField([]));
-  // field locked until stored lines come, typed text would be replaced by them
+  // field locked until stored lines come, typed text would be replaced by them and save after failed load would wipe them
   const [loaded, setLoaded] = useState(false);
   const [language, setLanguage] = useState<string>(DEFAULT_SPEECH_LANGUAGE);
   const [speed, setSpeed] = useState<number>(DEFAULT_SPEECH_SPEED);
@@ -36,30 +36,41 @@ export function useFrameVoiceLines(
   const configPath = `/voiceLines/config/exercise/${exerciseId}/frame/${frameIdx}`;
 
   useEffect(() => {
+    let active = true;
     api<VoiceLinesConfig>(configPath)
-      .catch((): VoiceLinesConfig => ({}))
       .then((config) => {
+        if (!active) return;
         const lang = config.lang ?? DEFAULT_SPEECH_LANGUAGE;
         const rate = config.speed !== undefined ? Number(config.speed) : DEFAULT_SPEECH_SPEED;
-        const loaded = voiceLinesFromConfig(config);
-        savedConfig.current = JSON.stringify(voiceLinesConfig(loaded, lang, rate));
-        setLines(withField(loaded.map(editable)));
+        const stored = voiceLinesFromConfig(config);
+        savedConfig.current = JSON.stringify(voiceLinesConfig(stored, lang, rate));
+        setLines(withField(stored.map(editable)));
         setLanguage(lang);
         setSpeed(rate);
         setLoaded(true);
+      })
+      .catch((err) => {
+        if (active) showStatus("error", failureText("Načítanie replík zlyhalo", err));
       });
-  }, [configPath]);
+    return () => {
+      active = false;
+    };
+  }, [configPath, showStatus]);
 
-  const save = async (list: VoiceLine[], lang = language, rate = speed) => {
+  // each save replaces whole config, so saves go one after another and last edit is stored last
+  const queue = useRef(Promise.resolve());
+  const save = (list: VoiceLine[], lang = language, rate = speed) => {
     const config = voiceLinesConfig(list, lang, rate);
     const body = JSON.stringify(config);
-    if (body === savedConfig.current) return;
-    try {
-      await api(configPath, { method: "POST", json: { voice_lines: config } });
-      savedConfig.current = body;
-    } catch (err) {
-      showStatus("error", failureText("Uloženie repliky zlyhalo", err));
-    }
+    queue.current = queue.current.then(async () => {
+      if (body === savedConfig.current) return;
+      try {
+        await api(configPath, { method: "POST", json: { voice_lines: config } });
+        savedConfig.current = body;
+      } catch (err) {
+        showStatus("error", failureText("Uloženie repliky zlyhalo", err));
+      }
+    });
   };
 
   const change = (key: number, patch: Partial<VoiceLine>) =>
