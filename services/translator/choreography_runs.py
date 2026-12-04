@@ -10,9 +10,14 @@ from dataclasses import dataclass, field
 @dataclass
 class ChoreographyRun:
     run_id: str
-    choreography_id: str
+    choreography_id: str | None
     graph: dict
     state_id: str
+    run_type: str = "choreography"
+    exercise_id: str | None = None
+    exercise_name: str | None = None
+    prepared_exercise: dict | None = None
+    finish_on_complete: bool = False
     status: str = "performing"
     source_state_id: str | None = None
     playback: dict | None = None
@@ -28,10 +33,11 @@ class ChoreographyRuns:
     MAX_STOPPED_RUNS = 50
     # Must remain at least as long as naoRobotAPI's RESERVATION_SECONDS.
     RESERVATION_UNCERTAINTY_SECONDS = 120
-    _choreography_id_re = re.compile(r"^[0-9a-f]{8}$")
+    _resource_id_re = re.compile(r"^[0-9a-f]{8}$")
 
-    def __init__(self, load_graph, reserve, release, play, logger):
+    def __init__(self, load_graph, reserve, release, play, logger, load_exercise=None):
         self.load_graph = load_graph
+        self.load_exercise = load_exercise
         self.reserve = reserve
         self.release = release
         self.play = play
@@ -69,7 +75,10 @@ class ChoreographyRuns:
     def _snapshot(self, run):
         state_id = run.state_id
         return {"run_id": run.run_id, "choreography_id": run.choreography_id,
+                "exercise_id": run.exercise_id, "exercise_name": run.exercise_name,
+                "run_type": run.run_type,
                 "state_id": state_id, "status": run.status,
+                "finished": run.worker_done.is_set(),
                 "outgoing_transitions": [dict(t) for t in run.graph["transitions"]
                                          if t["from"] == state_id],
                 "playback": run.playback, "error": run.error}
@@ -128,7 +137,9 @@ class ChoreographyRuns:
     def _perform_state(self, run, target, starting):
         try:
             state = next(state for state in run.graph["states"] if state["id"] == target)
-            result, failure = self.play(run.run_id, state, run.stop_event.is_set)
+            result, failure = self.play(
+                run.run_id, state, run.stop_event.is_set, run.prepared_exercise,
+            )
         except Exception:
             self.logger.exception("choreography playback failed for run %s", run.run_id)
             result, failure = None, ({"error": "unexpected playback failure"}, 502)
@@ -148,14 +159,18 @@ class ChoreographyRuns:
                 run.error = playback_error
             if run.error and not starting:
                 run.state_id = run.source_state_id
+            if run.finish_on_complete and not run.stop_event.is_set() and not playback_error:
+                run.status = "completed"
+                run.stop_event.set()
             if run.stop_event.is_set():
-                run.status = "stopped"
+                if run.status != "completed":
+                    run.status = "stopped"
             elif run.error:
                 run.status = "stopped" if starting else "waiting"
             else:
                 run.status = "waiting"
             run.source_state_id = None
-            if run.status == "stopped":
+            if run.status in ("stopped", "completed"):
                 run.stop_event.set()
                 token_to_release = self._take_reservation_release(run)
             else:
@@ -190,8 +205,48 @@ class ChoreographyRuns:
                 run.worker_done.set()
             raise
 
+    def _reserve_run(self, run_id):
+        failure = self.reserve(run_id)
+        if failure and failure[1] == 502:
+            # A lost POST response does not prove the robot rejected the lease.
+            # DELETE retires this token even when the POST arrives later.
+            if not self.release(run_id):
+                self.logger.error("could not retire uncertain reservation for run %s", run_id)
+                with self._run_registry_lock:
+                    self._mark_reservation_uncertain()
+        return failure
+
+    def _start_reserved_run(self, run):
+        run_id = run.run_id
+        worker_error = None
+        with self._run_registry_lock:
+            self._runs[run_id] = run
+            self._current_run_id = run_id
+            try:
+                self._start_performance(run, run.graph["initial_state"], starting=True)
+            except RuntimeError as exc:
+                self._runs.pop(run_id)
+                self._current_run_id = None
+                worker_error = str(exc)
+            else:
+                try:
+                    threading.Thread(target=self._renew_robot_reservation, args=(run,), daemon=True).start()
+                except RuntimeError as exc:
+                    run.stop_event.set()
+                    run.status = "stopped"
+                    run.error = "failed to start reservation monitor: " + str(exc)
+                    return self._snapshot(run), 503
+                return self._snapshot(run), 202
+        released = self.release(run_id)
+        error = {"error": "failed to start playback worker", "detail": worker_error}
+        if not released:
+            error["cleanup_error"] = "robot reservation may remain until it expires"
+            with self._run_registry_lock:
+                self._mark_reservation_uncertain()
+        return error, 503
+
     def start_choreography_run(self, choreography_id):
-        if not self._choreography_id_re.fullmatch(choreography_id):
+        if not self._resource_id_re.fullmatch(choreography_id):
             return {"error": "choreography_id must be an 8-character lowercase hex ID"}, 400
         with self._run_registry_lock:
             if self._reservation_uncertain():
@@ -203,44 +258,51 @@ class ChoreographyRuns:
             graph, failure = self.load_graph(choreography_id)
             if failure:
                 return failure
-            run_id = uuid.uuid4().hex
-            failure = self.reserve(run_id)
+            run = ChoreographyRun(uuid.uuid4().hex, choreography_id, graph, graph["initial_state"])
+            failure = self._reserve_run(run.run_id)
             if failure:
-                if failure[1] == 502:
-                    # A lost POST response does not prove the robot rejected the lease.
-                    # DELETE retires this token even when the POST arrives later.
-                    if not self.release(run_id):
-                        self.logger.error("could not retire uncertain reservation for run %s", run_id)
-                        with self._run_registry_lock:
-                            self._mark_reservation_uncertain()
                 return failure
-            worker_error = None
+            return self._start_reserved_run(run)
+        finally:
             with self._run_registry_lock:
-                run = ChoreographyRun(run_id, choreography_id, graph, graph["initial_state"])
-                self._runs[run_id] = run
-                self._current_run_id = run_id
-                try:
-                    self._start_performance(run, graph["initial_state"], starting=True)
-                except RuntimeError as exc:
-                    self._runs.pop(run_id)
-                    self._current_run_id = None
-                    worker_error = str(exc)
-                else:
-                    try:
-                        threading.Thread(target=self._renew_robot_reservation, args=(run,), daemon=True).start()
-                    except RuntimeError as exc:
-                        run.stop_event.set()
-                        run.status = "stopped"
-                        run.error = "failed to start reservation monitor: " + str(exc)
-                        return self._snapshot(run), 503
-                    return self._snapshot(run), 202
-            released = self.release(run_id)
-            error = {"error": "failed to start playback worker", "detail": worker_error}
-            if not released:
-                error["cleanup_error"] = "robot reservation may remain until it expires"
-                with self._run_registry_lock:
-                    self._mark_reservation_uncertain()
-            return error, 503
+                self._starting = False
+
+    def start_exercise_run(self, exercise_id, repetitions_override=None):
+        if not self._resource_id_re.fullmatch(exercise_id):
+            return {"error": "exercise_id must be an 8-character lowercase hex ID"}, 400
+        if self.load_exercise is None:
+            return {"error": "exercise playback is not configured"}, 503
+        with self._run_registry_lock:
+            if self._reservation_uncertain():
+                return {"error": "robot reservation may still be active"}, 409
+            if self._current_run_id is not None or self._starting or self.standalone_lock.locked():
+                return {"error": "another robot run is active"}, 409
+            self._starting = True
+        try:
+            prepared, failure = self.load_exercise(exercise_id, repetitions_override)
+            if failure:
+                return failure
+            state_id = "s1"
+            graph = {
+                "initial_state": state_id,
+                "states": [{"id": state_id, "exercise_id": exercise_id}],
+                "transitions": [],
+            }
+            run = ChoreographyRun(
+                uuid.uuid4().hex,
+                None,
+                graph,
+                state_id,
+                run_type="exercise",
+                exercise_id=exercise_id,
+                exercise_name=prepared["name"],
+                prepared_exercise=prepared,
+                finish_on_complete=True,
+            )
+            failure = self._reserve_run(run.run_id)
+            if failure:
+                return failure
+            return self._start_reserved_run(run)
         finally:
             with self._run_registry_lock:
                 self._starting = False
@@ -294,8 +356,8 @@ class ChoreographyRuns:
             run = self._runs.get(run_id)
             if run is None:
                 return {"error": "run not found"}, 404
-            if run.status == "stopped":
-                return {"error": "run already stopped"}, 409
+            if run.status in ("stopped", "completed"):
+                return {"error": "run is no longer active"}, 409
             run.stop_event.set()
             run.status = "stopped"
             # Keep the robot reserved until an in-flight command finishes.

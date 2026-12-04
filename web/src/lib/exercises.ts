@@ -1,6 +1,7 @@
 import { api, ApiError } from "@/lib/api";
 import { failureText } from "@/lib/errors";
 import { appendVideoRange, type VideoRange } from "@/lib/videoRange";
+import type { RunSnapshot } from "@/lib/choreographyRun";
 
 // What exercise was built from, "poses" means robot commands only
 export type ExerciseSource = "video" | "image" | "poses";
@@ -48,7 +49,7 @@ export function deleteFailureText(err: unknown) {
 }
 
 // no body, repetitions from exercise config
-export const runExercise = (id: string) => api(`/exercise/${id}/run`, { method: "POST" });
+export const runExercise = (id: string) => api<RunSnapshot>(`/exercise/${id}/run`, { method: "POST" });
 
 // Exercise from video part, fields like name, fps, max_frames passed to translator as is
 function createExerciseFromVideo(file: File, range: VideoRange | null, fields: Record<string, string | number> = {}) {

@@ -59,7 +59,7 @@ class ChoreographyRun(OfflineCase):
                 exercise_id = url.split("/")[-2]
                 return response([{"frame_index": 1, "voice_lines": {"text": exercise_id}, "nao_angles": [1]},
                                  {"frame_index": 0, "nao_angles": [0]}])
-            return response({"repetitions": 2})
+            return response({"name": "Test exercise", "repetitions": 2})
 
         self.upstream = patch.object(translator, "request_with_retries", side_effect=upstream)
         self.upstream.start()
@@ -391,6 +391,49 @@ class ChoreographyRun(OfflineCase):
             release.set()
             self.wait_status(self.run_id, "stopped")
         self.assertEqual(commands, [[1]])
+
+    def test_single_exercise_run_stops_after_the_current_pose(self):
+        entered = threading.Event()
+        release_pose = threading.Event()
+        exercise_frames = [
+            {"frame_index": 0, "nao_angles": [1]},
+            {"frame_index": 1, "nao_angles": [2]},
+        ]
+        def slow_pose(angles):
+            self.calls.append(("pose", angles))
+            entered.set()
+            release_pose.wait(3)
+            return {"success": True}
+
+        with patch.object(
+            translator.choreography_runs,
+            "load_exercise",
+            return_value=({"frames": exercise_frames, "repetitions": 2, "name": "Test exercise"}, None),
+        ), patch.object(translator, "call_nao_set_pose", side_effect=slow_pose):
+            result = self.client.post(f"/exercise/{FIRST}/run")
+            self.assertEqual(result.status_code, 202)
+            self.run_id = result.json["run_id"]
+            self.assertTrue(entered.wait(3))
+
+            stopped = self.client.post(f"/run/{self.run_id}/stop")
+            self.assertEqual((stopped.status_code, stopped.json["status"]), (200, "stopped"))
+            self.assertFalse(stopped.json["finished"])
+            self.release_call.assert_not_called()
+            release_pose.set()
+            run_state = translator.choreography_runs._runs[self.run_id]
+            self.assertTrue(run_state.worker_done.wait(3))
+            run = self.client.get(f"/run/{self.run_id}").json
+
+        self.assertEqual(run["run_type"], "exercise")
+        self.assertEqual(run["exercise_id"], FIRST)
+        self.assertEqual(run["exercise_name"], "Test exercise")
+        self.assertTrue(run["finished"])
+        run_state = translator.choreography_runs._runs[self.run_id]
+        self.assertEqual(run_state.prepared_exercise["frames"], exercise_frames)
+        self.assertNotIn("_prepared_exercise", run_state.graph["states"][0])
+        self.assertEqual(self.calls, [("pose", [1])])
+        self.release_call.assert_called_once()
+        self.assertEqual(self.client.get("/run/current").status_code, 404)
         self.assertEqual(self.client.get("/run/current").status_code, 404)
 
     def test_stop_finishes_current_frame_before_stopping(self):
@@ -464,8 +507,11 @@ class ChoreographyRun(OfflineCase):
         self.assertEqual(self.calls, [])
 
         deadline = translator.choreography_runs._reservation_uncertain_until
+        self.release_call.return_value = True
         with patch("choreography_runs.time.monotonic", return_value=deadline + 1):
-            self.assertEqual(self.client.post(f"/exercise/{FIRST}/run").status_code, 200)
+            started = self.client.post(f"/exercise/{FIRST}/run")
+            self.assertEqual(started.status_code, 202)
+        self.assertEqual(self.wait_status(started.json["run_id"], "completed")["status"], "completed")
         self.assertEqual(translator.choreography_runs._reservation_uncertain_until, 0)
 
     def test_uncertain_initial_reservation_blocks_new_playback(self):
@@ -658,6 +704,16 @@ class ChoreographyRun(OfflineCase):
         self.assertEqual(self.calls, [])
 
     def test_legacy_exercise_contract(self):
-        result = self.client.post(f"/exercise/{FIRST}/run", json={"repetitions": 1})
-        self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json["total_poses_sent"], 3)
+        frames = [
+            {"frame_index": 1, "voice_lines": {"text": "hello"}, "nao_angles": [1]},
+            {"frame_index": 0, "nao_angles": [0]},
+        ]
+        with patch.object(
+            translator.choreography_runs,
+            "load_exercise",
+            return_value=({"frames": frames, "repetitions": 1, "name": "Test exercise"}, None),
+        ):
+            result = self.client.post(f"/exercise/{FIRST}/run", json={"repetitions": 1})
+            self.assertEqual(result.status_code, 202)
+            run = self.wait_status(result.json["run_id"], "completed")
+        self.assertEqual(run["playback"]["total_poses_sent"], 3)

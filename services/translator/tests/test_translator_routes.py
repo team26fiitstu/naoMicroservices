@@ -3,6 +3,7 @@ import io
 import os
 import sys
 import tempfile
+import time
 from unittest.mock import patch
 
 import requests
@@ -47,10 +48,26 @@ class TranslatorRoutes(OfflineCase):
         frames_root.start()
         self.addCleanup(frames_root.stop)
         self.client = translator.app.test_client()
+        runs = translator.choreography_runs
+        with runs._run_registry_lock:
+            runs._runs.clear()
+            runs._stopped_run_ids.clear()
+            runs._current_run_id = None
+            runs._starting = False
+            runs._reservation_uncertain_until = 0
 
     def upload(self, route, field, data=b"fake-media", **fields):
         fields[field] = (io.BytesIO(data), "sample." + ("jpg" if field == "image" else "mp4"))
         return self.client.post(route, data=fields)
+
+    def wait_run_status(self, run_id, status):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            current = self.client.get(f"/run/{run_id}").json
+            if current["status"] == status:
+                return current
+            time.sleep(0.005)
+        self.fail(f"run did not reach {status}: {current}")
 
     def test_health_and_landmarks(self):
         self.assertEqual(self.client.get("/test").status_code, 200)
@@ -268,35 +285,59 @@ class TranslatorRoutes(OfflineCase):
 
 
     def test_run_exercise(self):
+        exercise_id = "11111111"
         frames = [{"frame_index": 0, "nao_angles": [0.1] * 22}]
-        with patch.object(translator.requests, "get", side_effect=[response(frames), response({"repetitions": 2})]), patch.object(translator, "call_nao_set_pose", return_value={"success": True}) as nao:
-            result = self.client.post("/exercise/ex1/run", json={})
-        self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json["total_poses_sent"], 2)
+        with patch.object(translator.requests, "get", side_effect=[
+            response(frames), response({"name": "Test exercise", "repetitions": 2}),
+        ]), \
+                patch.object(translator, "reserve_robot_for_run", return_value=None), \
+                patch.object(translator, "release_robot_reservation", return_value=True), \
+                patch.object(translator, "call_nao_set_pose", return_value={"success": True}) as nao:
+            result = self.client.post(f"/exercise/{exercise_id}/run", json={})
+            self.assertEqual(result.status_code, 202)
+            run = self.wait_run_status(result.json["run_id"], "completed")
+        self.assertEqual(run["playback"]["total_poses_sent"], 2)
+        self.assertEqual(run["exercise_name"], "Test exercise")
         self.assertEqual(nao.call_count, 2)
         with patch.object(translator.requests, "get", return_value=response([], 404)):
-            self.assertEqual(self.client.post("/exercise/missing/run").status_code, 404)
+            self.assertEqual(self.client.post("/exercise/deadbeef/run").status_code, 404)
         with patch.object(translator.requests, "get", return_value=response(frames)):
-            self.assertEqual(self.client.post("/exercise/ex1/run", json={"repetitions": 0}).status_code, 400)
-        with patch.object(translator.requests, "get", side_effect=requests.Timeout("config")):
-            self.assertEqual(self.client.post("/exercise/ex1/run").status_code, 502)
-        with patch.object(translator.requests, "get", return_value=response(frames)), patch.object(translator, "call_nao_set_pose", side_effect=requests.Timeout("robot")):
-            result = self.client.post("/exercise/ex1/run", json={"repetitions": 1})
-        self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json["results"][0]["status"], "error")
+            self.assertEqual(self.client.post(f"/exercise/{exercise_id}/run", json={"repetitions": 0}).status_code, 400)
+        self.assertEqual(self.client.post("/exercise/invalid-id/run").status_code, 400)
+        with patch.dict(os.environ, {"HTTP_RETRY_BACKOFF_SECONDS": "0"}), \
+                patch.object(translator.requests, "get", side_effect=requests.Timeout("config")):
+            self.assertEqual(self.client.post(f"/exercise/{exercise_id}/run").status_code, 502)
+        with patch.object(translator.requests, "get", side_effect=[
+            response(frames), response({"name": "Test exercise"}),
+        ]), \
+                patch.object(translator, "reserve_robot_for_run", return_value=None), \
+                patch.object(translator, "release_robot_reservation", return_value=True), \
+                patch.object(translator, "call_nao_set_pose", side_effect=requests.Timeout("robot")):
+            result = self.client.post(f"/exercise/{exercise_id}/run", json={"repetitions": 1})
+            self.assertEqual(result.status_code, 202)
+            run = self.wait_run_status(result.json["run_id"], "stopped")
+        self.assertEqual(run["playback"]["results"][0]["status"], "error")
 
     def test_run_preserves_stored_sequence_with_repeated_frames(self):
+        exercise_id = "11111111"
         frames = [
             {"frame_index": 1, "nao_angles": [0.1] * 22, "voice_lines": {"lang": "English"}},
             {"frame_index": 0, "nao_angles": [0.2] * 22},
             {"frame_index": 1, "nao_angles": [0.1] * 22},
         ]
-        with patch.object(translator.requests, "get", return_value=response(frames)), patch.object(translator, "call_nao_set_pose", return_value={"success": True}) as move, patch.object(translator, "call_nao_voice_lines", return_value={"success": True}) as speak:
-            result = self.client.post("/exercise/ex1/run", json={"repetitions": 1})
-        self.assertEqual(result.status_code, 200)
+        with patch.object(translator.requests, "get", side_effect=[
+            response(frames), response({"name": "Test exercise"}),
+        ]), \
+                patch.object(translator, "reserve_robot_for_run", return_value=None), \
+                patch.object(translator, "release_robot_reservation", return_value=True), \
+                patch.object(translator, "call_nao_set_pose", return_value={"success": True}) as move, \
+                patch.object(translator, "call_nao_voice_lines", return_value={"success": True}) as speak:
+            result = self.client.post(f"/exercise/{exercise_id}/run", json={"repetitions": 1})
+            self.assertEqual(result.status_code, 202)
+            run = self.wait_run_status(result.json["run_id"], "completed")
         self.assertEqual([call.args[0] for call in move.call_args_list], [[0.1] * 22, [0.2] * 22, [0.1] * 22])
         speak.assert_called_once_with({"lang": "English"})
-        self.assertEqual(result.json["results"][0]["type"], "voice")
+        self.assertEqual(run["playback"]["results"][0]["type"], "voice")
 
     def test_crud_proxies(self):
         cases = (
