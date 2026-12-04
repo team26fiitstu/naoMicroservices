@@ -7,6 +7,10 @@ load_dotenv(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", 
 if os.environ.get("COMPOSE_NETWORK", "false").lower() != "true" and os.environ.get("NAO_IP") == "host.docker.internal":
     os.environ["NAO_IP"] = "127.0.0.1"
 
+# NAO_FAKE=1 swaps naoqi for simulated robot, before any robot module imports it
+import fake_nao
+fake_nao.use_if_enabled()
+
 import sys
 import threading
 import time
