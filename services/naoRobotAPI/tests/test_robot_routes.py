@@ -32,6 +32,12 @@ class FakeProxy:
         self.calls.append(("say", args))
 
 
+# unicode of python 2 in the container, encode gives back str like there
+class Py2Unicode(str):
+    def encode(self, *args):
+        return str(self)
+
+
 fake_proxies = []
 naoqi_stub = types.ModuleType("naoqi")
 naoqi_stub.ALProxy = FakeProxy
@@ -101,6 +107,30 @@ class RobotRoutes(OfflineCase):
             )
         self.assertEqual(voice.status_code, 200)
         speak.assert_called_once_with({"lang": "English"})
+
+    def say_config(self, config):
+        from robot.voice_lines import voice_lines
+        with patch.object(voice_lines, "unicode", Py2Unicode, create=True), patch.object(voice_lines.time, "sleep") as sleep:
+            result = self.client.post("/voiceLines/applyVoiceLine", json={"voice_lines": config})
+        self.assertEqual(result.status_code, 200)
+        said = [args[0] for name, args in fake_proxies[0].calls if name == "say"]
+        return said, [c.args[0] for c in sleep.call_args_list]
+
+    def test_voice_lines_are_said_in_key_order_with_their_pauses(self):
+        lines = {"001": {"translation": "druha", "wait": 2}, "000": {"translation": "prva"}}
+        self.assertEqual(self.say_config({"lang": "Czech", "voice_lines_configs": lines}), (["prva", "druha"], [2.0]))
+
+    def test_recorded_config_says_lines_not_their_joined_text(self):
+        config = {
+            "lang": "Czech",
+            "extractedText": "prva druha",
+            "voice_lines_configs": {"000": {"translation": "prva", "fileName": "a.webm"}, "001": {"translation": "druha", "wait": "1.5"}},
+        }
+        self.assertEqual(self.say_config(config), (["prva", "druha"], [1.5]))
+
+    def test_single_text_said_when_no_lines(self):
+        config = {"lang": "Czech", "extractedText": "ahoj", "wait": 1, "voice_lines_configs": {"000": {"translation": "Nothing so far"}}}
+        self.assertEqual(self.say_config(config), (["ahoj"], [1.0]))
 
     def test_voice_and_legacy_pose_routes(self):
         from robot.voice_lines import voice_lines_api

@@ -26,27 +26,36 @@ def set_voice_lines(voice_lines_config):
     lang = voice_lines_config["lang"] if "lang" in voice_lines_config else "English"
     lang = "English" if not lang else lang
 
-    if voice_lines_config and "extractedText" in voice_lines_config and "Nothing so far" not in voice_lines_config["extractedText"]:
-        if "wait" in voice_lines_config and voice_lines_config["wait"]:
-            time.sleep(float(voice_lines_config["wait"]))
-        text = unicode(voice_lines_config["extractedText"]).encode('utf8', 'replace')
-        try:
-            g.speech_proxy.say("" + text, lang)
-        except:
-            lang = lang.encode('utf8', 'replace')
-            g.speech_proxy.say(voice_lines_config["extractedText"].encode('utf8', 'replace'), lang)
-    else:
-        # one time to say
-        if "voice_lines_configs" in voice_lines_config:
-            for _, voice_line_config in voice_lines_config["voice_lines_configs"].items():
-                if "wait" in voice_line_config and voice_line_config["wait"]:
-                    time.sleep(float(voice_line_config["wait"]))
-                text = unicode(voice_line_config["translation"]).encode('utf8', 'replace')
-                try:
-                    g.speech_proxy.say("" + text, lang)
-                except:
-                    lang = lang.encode('utf8', 'replace')
-                    g.speech_proxy.say(voice_line_config["translation"].encode('utf8', 'replace'), lang)
-        else:
-            print("Voice lines are not available in config")
+    lines = lines_to_say(voice_lines_config)
+    if not lines:
+        print("Voice lines are not available in config")
+    for wait, text in lines:
+        if wait:
+            time.sleep(float(wait))
+        say(text, lang)
+
+
+# marks frame without text in older configs
+NO_VOICE_TEXT = "Nothing so far"
+
+
+def has_text(text):
+    return bool(text) and text.strip() not in ("", NO_VOICE_TEXT)
+
+
+# (wait, text) pairs; list first like web editor, extractedText of recorded configs holds same lines joined without pauses
+def lines_to_say(voice_lines_config):
+    lines = [(line.get("wait"), line.get("translation"))
+             for _, line in sorted((voice_lines_config.get("voice_lines_configs") or {}).items())]
+    lines = [(wait, text) for wait, text in lines if has_text(text)]
+    if lines or not has_text(voice_lines_config.get("extractedText")):
+        return lines
+    return [(voice_lines_config.get("wait"), voice_lines_config["extractedText"])]
+
+
+def say(text, lang):
+    try:
+        g.speech_proxy.say("" + unicode(text).encode('utf8', 'replace'), lang)
+    except:
+        g.speech_proxy.say(text.encode('utf8', 'replace'), lang.encode('utf8', 'replace'))
  

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
-import { VoiceLineFields } from "@/components/voice/voiceLineFields";
+import { SpeechVoiceFields } from "@/components/voice/speechVoiceFields";
+import { VoiceLineInput } from "@/components/voice/voiceLineInput";
 import type { ActionStateContent, ChoreographyState } from "@/lib/choreography";
 import { listPoses, poseOptionLabel, type PoseCommand } from "@/lib/poses";
 import { DEFAULT_SPEECH_LANGUAGE, DEFAULT_SPEECH_SPEED } from "@/lib/voiceLines";
@@ -83,20 +84,22 @@ export function ActionStateEditor({ state, mode, onSave, onError, onInfo }: Prop
         </div>
       )}
       {editing && mode === "voice" && (
-        <VoiceLineFields
+        <VoiceLineInput
           id={`action-voice-edit-${state.id}`}
           value={text}
-          language={language}
-          speed={speed}
           onChange={setText}
-          onVoiceChange={(nextLanguage, nextSpeed) => {
-            setLanguage(nextLanguage);
-            setSpeed(nextSpeed);
-            void saveVoice(text, nextLanguage, nextSpeed);
-          }}
-          onCommit={(nextText, nextLanguage, nextSpeed) => {
-            void saveVoice(nextText, nextLanguage, nextSpeed);
-          }}
+          onCommit={(nextText) => void saveVoice(nextText, language, speed)}
+          settings={
+            <SpeechVoiceFields
+              language={language}
+              speed={speed}
+              onChange={(nextLanguage, nextSpeed) => {
+                setLanguage(nextLanguage);
+                setSpeed(nextSpeed);
+                void saveVoice(text, nextLanguage, nextSpeed);
+              }}
+            />
+          }
           onError={onError}
           onInfo={onInfo}
         />

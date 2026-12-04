@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Dumbbell, Loader2, Mic, Play, Square } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { AddPoseMenu } from "@/components/exercise/addPoseMenu";
 import { EmptyState } from "@/components/ui/emptyState";
 import { LoadingState } from "@/components/ui/loadingState";
 import { StatusAlert } from "@/components/ui/statusAlert";
@@ -49,6 +50,12 @@ function ExerciseView({ id, created }: { id: string; created: boolean }) {
             <Mic className="h-3.5 w-3.5" />
             Hlasová úprava
           </Button>
+          <AddPoseMenu
+            poses={editor.poses}
+            adding={editor.insertingAt !== null}
+            disabled={failed || opening}
+            onAdd={(pose) => editor.insertPose(frames.length, pose)}
+          />
           {editor.runId ? (
             <Button size="sm" variant="outline" onClick={editor.stop} disabled={editor.stopping}>
               {editor.stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
@@ -102,10 +109,7 @@ function ExerciseView({ id, created }: { id: string; created: boolean }) {
         <FrameList
           frames={frames}
           exerciseId={id}
-          poses={editor.poses}
-          insertingAt={editor.insertingAt}
           deletingAt={editor.deletingAt}
-          onInsert={editor.insertPose}
           onDelete={editor.deleteFrame}
           onReorder={editor.reorderFrames}
           showStatus={editor.showStatus}

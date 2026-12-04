@@ -5,23 +5,19 @@ import { FrameCard } from "@/components/exercise/frameCard";
 import { useDragReorder } from "@/hooks/useDragReorder";
 import type { StatusType } from "@/hooks/useStatus";
 import type { Frame } from "@/lib/frames";
-import type { PoseCommand } from "@/lib/poses";
 import { cn } from "@/lib/utils";
 
 type Props = {
   frames: Frame[];
   exerciseId: string;
-  poses: PoseCommand[];
-  insertingAt: number | null;
   deletingAt: number | null;
-  onInsert: (position: number, pose: string) => void;
   onDelete: (frameIdx: number) => void;
   onReorder: (frames: Frame[]) => void;
   showStatus: (type: StatusType, text: string) => void;
 };
 
 // Frame timeline, order changed by dragging between cards
-export function FrameList({ frames, exerciseId, poses, insertingAt, deletingAt, onInsert, onDelete, onReorder, showStatus }: Props) {
+export function FrameList({ frames, exerciseId, deletingAt, onDelete, onReorder, showStatus }: Props) {
   const drag = useDragReorder(frames, onReorder);
 
   // gap above horizontal scrollbar only when it is shown, otherwise cards reach bottom
@@ -44,7 +40,7 @@ export function FrameList({ frames, exerciseId, poses, insertingAt, deletingAt, 
   };
 
   return (
-    // fills screen like choreography graph, images shrink; basis-0 since page has only min-height
+    // fills screen like choreography graph, images stretch; basis-0 since page has only min-height
     <div className="space-y-3 fill-screen:flex fill-screen:min-h-[420px] fill-screen:flex-1 fill-screen:basis-0 fill-screen:flex-col">
       <div className="flex items-center gap-2">
         <h2 className="text-sm font-medium text-foreground">Snímky</h2>
@@ -66,11 +62,7 @@ export function FrameList({ frames, exerciseId, poses, insertingAt, deletingAt, 
                 frame={frame}
                 position={i}
                 exerciseId={exerciseId}
-                poses={poses}
-                onInsertBefore={(pose) => onInsert(i, pose)}
-                onInsertAfter={(pose) => onInsert(i + 1, pose)}
                 onDelete={() => onDelete(frame.idx)}
-                inserting={insertingAt !== null}
                 deleting={deletingAt === frame.idx}
                 showStatus={showStatus}
                 onDragStart={() => drag.start(i)}
