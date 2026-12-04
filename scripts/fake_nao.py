@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -63,7 +64,7 @@ def settings(args):
     return values
 
 
-# NAO_FAKE_* of .env, read like compose: quotes removed, " #" after unquoted value is comment
+# NAO_FAKE_* of .env, read like compose: quoted value ends at closing quote, unquoted at whitespace and #
 def env_file_values(path):
     values = {}
     if not path.is_file():
@@ -76,10 +77,12 @@ def env_file_values(path):
         key, value = key.strip(), value.strip()
         if not separator or not key.startswith("NAO_FAKE"):
             continue
-        if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
-            value = value[1:-1]
+        closing = value.find(value[0], 1) if value[:1] in ("\"", "'") else -1
+        if closing > 0:
+            # after closing quote only comment may follow
+            value = value[1:closing]
         else:
-            value = value.split(" #", 1)[0].strip()
+            value = re.split(r"\s#", value, 1)[0].strip()
         values[key] = value
     return values
 

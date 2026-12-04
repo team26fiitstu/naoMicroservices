@@ -46,6 +46,25 @@ class FakeNaoScript(unittest.TestCase):
         _, out, _ = run("--battery", "60", "--dry-run")
         self.assertIn("Simulated NAO: battery 60 % charging", out)
 
+    def test_env_file_values_are_read_like_compose(self):
+        self.env_file.write_text(
+            'NAO_FAKE_BATTERY="20" # battery at start\n'
+            "NAO_FAKE_OVERHEAT='constant'\t# always hot\n"
+            "NAO_FAKE_OVERHEAT_JOINT=LElbowRoll\n"
+            'NAO_FAKE_TIME_SCALE="0"\n'
+            "export NAO_FAKE_FAIL_RATE=0.5 # half fails\n"
+        )
+        self.assertEqual(fake_nao.env_file_values(self.env_file), {
+            "NAO_FAKE_BATTERY": "20",
+            "NAO_FAKE_OVERHEAT": "constant",
+            "NAO_FAKE_OVERHEAT_JOINT": "LElbowRoll",
+            "NAO_FAKE_TIME_SCALE": "0",
+            "NAO_FAKE_FAIL_RATE": "0.5",
+        })
+        code, out, _ = run("--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn("Simulated NAO: battery 20 %", out)
+
     def test_typo_in_env_file_is_reported_before_anything_starts(self):
         self.env_file.write_text("NAO_FAKE_BATERY=20\n")
         with patch.object(fake_nao.subprocess, "run") as compose:
