@@ -2,6 +2,7 @@
 import base64
 import os
 import sys
+import time
 import types
 import unittest
 from unittest.mock import MagicMock, patch
@@ -30,6 +31,7 @@ class AudioToTextModelCache(unittest.TestCase):
         modules.start()
         self.addCleanup(modules.stop)
         self.service = load_module("text_from_audio_extractor_service", SERVICE_PATH)
+        self.service.app.config["TESTING"] = True
         self.client = self.service.app.test_client()
 
     def translate(self, **extra):
@@ -45,11 +47,39 @@ class AudioToTextModelCache(unittest.TestCase):
 
     def test_preloaded_model_reused_by_requests(self):
         self.assertEqual(self.client.get("/ready").status_code, 503)
-        self.service._preload_default_model()
+        self.assertTrue(self.service._load_default_model_if_missing())
         self.assertEqual(self.client.get("/ready").status_code, 200)
         self.translate()
         self.translate()
         self.whisperx.load_model.assert_called_once_with("large-v1", "cpu", compute_type="int8", language="sk")
+
+    def test_failed_preload_is_not_ready(self):
+        self.whisperx.load_model.side_effect = RuntimeError("download failed")
+        self.assertFalse(self.service._load_default_model_if_missing())
+        result = self.client.get("/ready")
+        self.assertEqual(result.status_code, 503)
+        self.assertEqual(result.get_json(), {"ready": False, "error": "RuntimeError('download failed')"})
+
+    def test_preload_retries_until_model_loads(self):
+        model = self.whisperx.load_model.return_value
+        self.whisperx.load_model.side_effect = [RuntimeError("download failed"), RuntimeError("again"), model]
+        self.service.PRELOAD_RETRY_SECONDS = 0.01
+        self.addCleanup(self.service._stop_preload.set)
+        self.service.start_model_preload()
+        deadline = time.monotonic() + 5
+        while self.client.get("/ready").status_code != 200 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(self.client.get("/ready").get_json(), {"ready": True, "model": ["large-v1", "cpu", "int8", "sk"]})
+        self.assertEqual(self.whisperx.load_model.call_count, 3)
+
+    def test_failed_request_load_restored_by_retry(self):
+        self.translate()
+        self.whisperx.load_model.side_effect = [RuntimeError("unknown model"), self.whisperx.load_model.return_value]
+        with self.assertRaises(RuntimeError):
+            self.translate(model="no-such-model")
+        self.assertEqual(self.client.get("/ready").status_code, 503)
+        self.assertTrue(self.service._load_default_model_if_missing())
+        self.assertEqual(self.client.get("/ready").status_code, 200)
 
     def test_other_model_replaces_cached_one(self):
         self.translate()

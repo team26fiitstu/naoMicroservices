@@ -45,6 +45,7 @@ DEFAULT_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
 DEFAULT_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
 DEFAULT_LANGUAGE = os.getenv("WHISPER_LANGUAGE", "sk")
 PRELOAD_MODEL = os.getenv("WHISPER_PRELOAD", "true").strip().lower() not in ("0", "false", "no")
+PRELOAD_RETRY_SECONDS = float(os.getenv("WHISPER_PRELOAD_RETRY_SECONDS", "30"))
 
 
 # =========================
@@ -58,7 +59,8 @@ _model = None
 _model_key = None
 _align_model = None
 _align_key = None
-_preload_finished = threading.Event()
+_last_load_error = None
+_stop_preload = threading.Event()
 
 
 def _get_model(model_name, device, compute_type, language):
@@ -91,23 +93,36 @@ def _get_align_model(language_code, device):
     return _align_model
 
 
-def _preload_default_model():
-    try:
-        with _inference_lock:
+def _load_default_model_if_missing():
+    """Load the default model when no model is in memory (first start, a
+    failed earlier attempt, or a request whose model failed to load).
+    Returns True when a model is loaded afterwards."""
+    global _last_load_error
+    with _inference_lock:
+        if _model is not None:
+            return True
+        try:
             _get_model(DEFAULT_MODEL, DEFAULT_DEVICE, DEFAULT_COMPUTE_TYPE, DEFAULT_LANGUAGE)
-    except Exception as exc:  # the first request retries the load
-        print(f"Preloading the Whisper model failed: {exc!r}")
-    finally:
-        _preload_finished.set()
+            _last_load_error = None
+            return True
+        except Exception as exc:
+            _last_load_error = repr(exc)
+            print(f"Loading the Whisper model failed, retrying in {PRELOAD_RETRY_SECONDS}s: {exc!r}")
+            return False
+
+
+def _keep_default_model_loaded():
+    while not _stop_preload.is_set():
+        _load_default_model_if_missing()
+        _stop_preload.wait(PRELOAD_RETRY_SECONDS)
 
 
 def start_model_preload():
     """Load the default model in the background, so /test answers (and the
-    liveness probe passes) while a large model is still downloading."""
-    if not PRELOAD_MODEL:
-        _preload_finished.set()
-        return
-    threading.Thread(target=_preload_default_model, name="whisper-preload", daemon=True).start()
+    liveness probe passes) while a large model is still downloading, and
+    retry until it is loaded."""
+    if PRELOAD_MODEL:
+        threading.Thread(target=_keep_default_model_loaded, name="whisper-preload", daemon=True).start()
 
 
 # =========================
@@ -121,9 +136,10 @@ def test():
 
 @app.route("/ready", methods=["GET"])
 def ready():
-    if _preload_finished.is_set():
+    # Without preloading the model is loaded by the first request instead.
+    if _model is not None or not PRELOAD_MODEL:
         return jsonify({"ready": True, "model": _model_key}), 200
-    return jsonify({"ready": False}), 503
+    return jsonify({"ready": False, "error": _last_load_error}), 503
 
 
 def extract_text_from_audio(request):

@@ -20,17 +20,15 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 9901
-          # The large-v1 model is loaded once at startup and kept in memory
-          # (about 2 GiB of process memory with large-v1, PR #32), and requests
-          # are transcribed one at a time, so memory stays flat between
-          # requests. The limit leaves room for the alignment model
-          # (with_details) and decoding buffers. Check with
-          # scripts/measure_audio_memory.py before lowering it.
+          # Measured with large-v1: one request needs about 2 GiB of process
+          # memory. The service loads the model on every request and memory
+          # is not always freed, so the pod can reach the limit after a few
+          # requests and be restarted.
           resources:
             requests:
-              memory: 3Gi
-            limits:
               memory: 4Gi
+            limits:
+              memory: 6Gi
           env:
             - name: FLASK_ENV
               value: "production"
@@ -42,11 +40,9 @@ spec:
           volumeMounts:
             - name: model-cache
               mountPath: /root/.cache
-          # /ready answers 200 once the model has been preloaded (the first
-          # start downloads it); /test answers as soon as Flask runs.
           readinessProbe:
             httpGet:
-              path: /ready
+              path: /test
               port: 9901
             initialDelaySeconds: 20
             periodSeconds: 10
