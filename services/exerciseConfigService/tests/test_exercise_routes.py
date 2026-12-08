@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from unittest.mock import patch
 
@@ -170,6 +171,72 @@ class ExerciseRoutes(OfflineCase):
                                   content_type="multipart/form-data")
         self.assertEqual(result.status_code, 400)
         self.assertEqual(self.client.get("/exercise/list").json, [])
+
+    def test_repeated_create_with_same_idempotency_key_returns_existing_exercise(self):
+        frames = json.dumps([{"keypoints": {"arm": [1, 2]}, "nao_angles": [0.1]}])
+
+        def send(key, name="Wave"):
+            # Same multipart shape the translator sends, including the media file.
+            return self.client.post("/exercise/create", content_type="multipart/form-data",
+                                    headers={"Idempotency-Key": key}, data={
+                                        "name": name, "frames": frames, "source": "video",
+                                        "video_range": json.dumps({"start": 1.0, "end": None}),
+                                        "media": (io.BytesIO(b"video-bytes"), "sample.mp4"),
+                                    })
+
+        first = send("key-1")
+        # The response of the first attempt is lost; the client repeats the request.
+        repeated = send("key-1")
+        self.assertEqual(first.status_code, 201)
+        self.assertNotIn("Idempotent-Replayed", first.headers)
+        self.assertEqual(repeated.status_code, 200)
+        self.assertEqual(repeated.headers["Idempotent-Replayed"], "true")
+        self.assertEqual(repeated.json, first.json)
+        self.assertEqual([e["id"] for e in self.client.get("/exercise/list").json], [first.json["id"]])
+
+        # A different key is a different request and creates a new exercise.
+        other = send("key-2")
+        self.assertEqual(other.status_code, 201)
+        self.assertNotEqual(other.json["id"], first.json["id"])
+
+        # Reusing a key for a different body is a client bug, not a retry.
+        conflict = send("key-1", name="Other")
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(len(self.client.get("/exercise/list").json), 2)
+
+        # After the exercise is deleted, the key no longer points to it.
+        self.assertEqual(self.client.delete(f"/exercise/{first.json['id']}").status_code, 200)
+        recreated = send("key-1")
+        self.assertEqual(recreated.status_code, 201)
+        self.assertNotEqual(recreated.json["id"], first.json["id"])
+        self.assertEqual(send("key-1").json["id"], recreated.json["id"])
+
+    def test_create_without_idempotency_key_is_not_deduplicated(self):
+        body = {"name": "Wave", "frames": [{"nao_angles": [0.1]}]}
+        ids = {self.client.post("/exercise/create", json=body).json["id"] for _ in range(2)}
+        self.assertEqual(len(ids), 2)
+        for key in ("", " padded ", "x" * 256, "bad\tkey"):
+            with self.subTest(key=key):
+                result = self.client.post("/exercise/create", json=body, headers={"Idempotency-Key": key})
+                self.assertEqual(result.status_code, 400)
+        self.assertEqual(len(self.client.get("/exercise/list").json), 2)
+
+    def test_concurrent_requests_with_same_idempotency_key_create_one_exercise(self):
+        body = {"name": "Wave", "frames": [{"nao_angles": [0.1]}]}
+        results = []
+
+        def send():
+            client = self.client.application.test_client()
+            results.append(client.post("/exercise/create", json=body, headers={"Idempotency-Key": "same"}))
+
+        threads = [threading.Thread(target=send) for _ in range(5)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(sorted(r.status_code for r in results), [200, 200, 200, 200, 201])
+        self.assertEqual(len({r.json["id"] for r in results}), 1)
+        self.assertEqual(len(self.client.get("/exercise/list").json), 1)
 
     def test_list_reports_exercise_source(self):
         frames = json.dumps([{"keypoints": {}, "nao_angles": [0.1]}])

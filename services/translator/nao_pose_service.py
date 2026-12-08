@@ -99,6 +99,11 @@ def call_exercise_create(name, frames, pose_engine="mediapipe", media_bytes=None
     Sends frames and optional video range as JSON form fields, source ("video" or "image") as form field,
     optionally attaches media file.
     Returns the created exercise config dict.
+
+    Every attempt carries the same Idempotency-Key, so the config service returns
+    the already created exercise for a repeated request. That makes the call safe
+    to retry even after a read timeout or 5xx, when the first attempt may have
+    been processed and only its response was lost.
     """
     data = {
         "name": (None, name),
@@ -113,8 +118,9 @@ def call_exercise_create(name, frames, pose_engine="mediapipe", media_bytes=None
         ext = media_ext if media_ext.startswith(".") else f".{media_ext}"
         data["media"] = (f"original{ext}", media_bytes, "application/octet-stream")
 
-    resp = request_with_retries("POST", f"{EXERCISE_CONFIG_URL}/exercise/create", files=data, timeout=30,
-                              idempotent=False)
+    headers = {"Idempotency-Key": uuid.uuid4().hex}
+    resp = request_with_retries("POST", f"{EXERCISE_CONFIG_URL}/exercise/create", files=data, headers=headers,
+                                timeout=30, idempotent=True)
     resp.raise_for_status()
     return resp.json()
 
