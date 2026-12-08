@@ -43,7 +43,7 @@ python3 -m venv /tmp/nao-offline-venv
 
 # Docker Compose
 
-GitHub Actions publishes images to `ghcr.io/team26fiitstu` from `master`. Use `TAG=sha-<commit>` for a specific version or `TAG=latest` for the latest published set. Pull requests build changed images without publishing.
+GitHub Actions publishes images from `master` to the GitHub Container Registry of the repository owner: `ghcr.io/team26fiitstu` in this repository, `ghcr.io/<owner>` in another fork. To run images from another namespace, set `REGISTRY` in `.env` (default `ghcr.io/team26fiitstu`). Use `TAG=sha-<commit>` for a specific version or `TAG=latest` for the latest published set. Pull requests build changed images without publishing.
 
 Requires Docker Engine/Desktop with Compose v2.24+. Run from the repository root:
 
