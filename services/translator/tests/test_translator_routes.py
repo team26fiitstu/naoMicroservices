@@ -239,13 +239,42 @@ class TranslatorRoutes(OfflineCase):
         calls = (
             (translator.call_nao_set_pose, ([0.1] * 22,)),
             (translator.call_nao_voice_lines, ({"lang": "English"},)),
-            (translator.call_exercise_create, ("demo", [])),
         )
         for function, args in calls:
             with self.subTest(function=function.__name__):
                 with patch.object(translator, "request_with_retries", return_value=response({})) as send:
                     function(*args)
                 self.assertIs(send.call_args.kwargs["idempotent"], False)
+
+    def test_exercise_create_sends_idempotency_key(self):
+        with patch.object(translator, "request_with_retries", return_value=response({"id": "ex1"})) as send:
+            translator.call_exercise_create("demo", [])
+            translator.call_exercise_create("demo", [])
+        keys = [call.kwargs["headers"]["Idempotency-Key"] for call in send.call_args_list]
+        self.assertTrue(all(keys))
+        self.assertNotEqual(keys[0], keys[1])  # each new exercise gets its own key
+        self.assertIs(send.call_args.kwargs["idempotent"], True)
+
+    def test_exercise_create_with_lost_response_is_repeated_with_same_key(self):
+        # The first attempt is processed but its response is lost. The retry carries
+        # the same key, so the config service returns that exercise instead of a duplicate.
+        for failure in (requests.ReadTimeout("response lost"), response({"error": "bad gateway"}, 502)):
+            with self.subTest(failure=failure):
+                outcomes = [failure, response({"id": "ex1"}, 200)]
+
+                def upstream_post(url, **kwargs):
+                    outcome = outcomes.pop(0)
+                    if isinstance(outcome, Exception):
+                        raise outcome
+                    return outcome
+
+                with patch.dict(os.environ, {"HTTP_RETRY_BACKOFF_SECONDS": "0"}), \
+                        patch.object(translator.requests, "post", side_effect=upstream_post) as upstream:
+                    config = translator.call_exercise_create("demo", [{"nao_angles": [0.1]}])
+                self.assertEqual(config, {"id": "ex1"})
+                self.assertEqual(upstream.call_count, 2)
+                keys = {call.kwargs["headers"]["Idempotency-Key"] for call in upstream.call_args_list}
+                self.assertEqual(len(keys), 1)
 
     def test_delete_with_lost_response_is_not_repeated(self):
         # The first DELETE is processed but its response is lost. A retry would hit

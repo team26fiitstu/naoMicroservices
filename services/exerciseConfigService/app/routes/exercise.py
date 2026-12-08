@@ -25,6 +25,7 @@ from app.storage import (
     get_frame_image,
 )
 from app.choreography import choreographies_using
+from app import idempotency
 from runtime_config import service_host
 from http_retry import request_with_retries
 
@@ -69,6 +70,10 @@ def validate_video_range(value):
 #      video_range — JSON string (optional)
 #      source      — "video", "image" or "poses" (optional)
 #      media       — file (optional)
+#
+# Optional header Idempotency-Key: a repeated request with the same key returns
+# the exercise created by the first one (200, Idempotent-Replayed: true)
+# instead of creating a duplicate. The same key with a different body is 409.
 # ---------------------------------------------------------------------------
 @exercise_bp.route("/create", methods=["POST"])
 def create():
@@ -123,7 +128,7 @@ def create():
     if source is not None and source not in SOURCES:
         return jsonify({"error": f"'source' must be one of {', '.join(SOURCES)}"}), 400
 
-    config = create_exercise(
+    fields = dict(
         name=name,
         frames=frames,
         pose_engine=pose_engine,
@@ -132,6 +137,24 @@ def create():
         video_range=video_range,
         source=source,
     )
+    key = request.headers.get("Idempotency-Key")
+    if key is None:
+        return jsonify(create_exercise(**fields)), 201
+    if not idempotency.valid_key(key):
+        return jsonify({"error": f"'Idempotency-Key' must be 1-{idempotency.MAX_KEY_LENGTH} printable characters"}), 400
+
+    fingerprint = idempotency.request_fingerprint(**fields)
+    with idempotency.locked():
+        try:
+            existing_id = idempotency.find_exercise(key, fingerprint)
+        except idempotency.IdempotencyKeyReused:
+            return jsonify({"error": "'Idempotency-Key' was already used for a different request"}), 409
+        if existing_id is not None:
+            result = jsonify(get_exercise(existing_id))
+            result.headers["Idempotent-Replayed"] = "true"
+            return result, 200
+        config = create_exercise(**fields)
+        idempotency.remember(key, fingerprint, config["id"])
     return jsonify(config), 201
 
 
