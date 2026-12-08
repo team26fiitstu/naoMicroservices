@@ -51,6 +51,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+
+      - name: Set image namespace
+        # GHCR needs a lowercase name; the owner is team26fiitstu here and e.g. jperdek upstream
+        run: echo "IMAGE_NAMESPACE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
       - id: filter
         if: github.event_name != 'workflow_dispatch'
         uses: dorny/paths-filter@v4
@@ -75,7 +80,7 @@ jobs:
         if: steps.filter.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/team26fiitstu/${{ matrix.image }}
+          images: ${{ env.IMAGE_NAMESPACE }}/${{ matrix.image }}
           tags: |
             type=sha
             type=raw,value=latest,enable={{is_default_branch}}
@@ -94,7 +99,7 @@ jobs:
       - name: Tag unchanged image with commit SHA
         if: github.event_name == 'push' && steps.filter.outputs.changed != 'true'
         run: |
-          IMAGE=ghcr.io/team26fiitstu/${{ matrix.image }}
+          IMAGE=$IMAGE_NAMESPACE/${{ matrix.image }}
           docker buildx imagetools create \
             --tag "$IMAGE:sha-${GITHUB_SHA::7}" \
             "$IMAGE:latest"
